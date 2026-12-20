@@ -11,6 +11,12 @@ services:
         value: "true"
       - key: ENABLE_TELEMETRY
         value: "true"
+      - key: CACHE_TTL_SECONDS
+        value: "90"
+      - key: MIN_REFRESH_COOLDOWN_SECONDS
+        value: "20"
+      - key: RAILRADAR_API_KEY
+        sync: false
       - key: RAPIDAPI_KEY
         sync: false
       - key: GEMINI_API_KEY
