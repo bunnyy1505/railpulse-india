@@ -1,0 +1,578 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    currentTrain: null,
+    currentDate: null,
+    autoRefreshTimer: null,
+    searchDebounce: null,
+  };
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function formatDelay(min) {
+    if (min <= 5) return "ON TIME";
+    if (min < 60) return `DELAYED +${min}m`;
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return `DELAYED +${h}h ${m}m`;
+  }
+
+  function severityClass(severity) {
+    switch (severity) {
+      case "MINOR": return "minor";
+      case "MODERATE": return "moderate";
+      case "SEVERE": return "severe";
+      default: return "on-time";
+    }
+  }
+
+  function updateISTClock() {
+    try {
+      const now = new Date();
+      const ist = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }).format(now);
+      $("server-clock").textContent = `IST ${ist}`;
+    } catch {
+      $("server-clock").textContent = "IST Live";
+    }
+  }
+
+  function initTheme() {
+    const saved = localStorage.getItem("railpulse-theme");
+    const theme = saved === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", theme);
+    $("theme-icon").textContent = theme === "dark" ? "☀" : "☾";
+
+    $("theme-toggle").addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("railpulse-theme", next);
+      $("theme-icon").textContent = next === "dark" ? "☀" : "☾";
+    });
+  }
+
+  function showError(msg) {
+    const banner = $("error-banner");
+    banner.textContent = msg;
+    banner.classList.remove("hidden");
+  }
+
+  function hideError() {
+    $("error-banner").classList.add("hidden");
+  }
+
+  function showNotice(msg) {
+    const banner = $("notice-banner");
+    if (!msg) {
+      banner.classList.add("hidden");
+      return;
+    }
+    banner.textContent = msg;
+    banner.classList.remove("hidden");
+  }
+
+  async function loadHealth() {
+    try {
+      const res = await fetch("/api/health");
+      if (!res.ok) return;
+      const data = await res.json();
+      const pill = $("feed-pill");
+      const text = $("feed-pill-text");
+      if (data.is_demo_default) {
+        pill.classList.remove("live");
+        text.textContent = `Demo Feed (IST Simulated) · Model: ${data.delay_model_version}`;
+      } else {
+        pill.classList.add("live");
+        text.textContent = `Live Feed (${data.provider}) · Model: ${data.delay_model_version}`;
+      }
+      const snaps = data.telemetry?.snapshots ?? 0;
+      $("telemetry-info").textContent = `Telemetry logged: ${snaps} snapshots · LLM: ${data.llm_provider}`;
+    } catch {
+      $("feed-pill-text").textContent = "Backend unreachable";
+    }
+  }
+
+  async function loadPopularTrains() {
+    try {
+      const res = await fetch("/api/trains/search?q=&limit=8");
+      if (!res.ok) return;
+      const data = await res.json();
+      const wrap = $("popular-chips");
+      wrap.replaceChildren();
+      for (const t of data.results || []) {
+        const shortName = t.train_name.replace(" Express", "").replace("Tejas ", "");
+        const btn = el("button", "chip-btn", `${t.train_number} · ${shortName}`);
+        btn.type = "button";
+        btn.addEventListener("click", () => {
+          $("train-input").value = t.train_number;
+          fetchTrainStatus(t.train_number, $("date-input").value || null, false);
+        });
+        wrap.appendChild(btn);
+      }
+    } catch {
+      // Ignore silently on initial load
+    }
+  }
+
+  async function handleAutocomplete(query) {
+    const list = $("autocomplete-list");
+    if (!query.trim()) {
+      list.classList.add("hidden");
+      return;
+    }
+    try {
+      const res = await fetch(`/api/trains/search?q=${encodeURIComponent(query)}&limit=6`);
+      if (!res.ok) return;
+      const data = await res.json();
+      list.replaceChildren();
+      if (!data.results || data.results.length === 0) {
+        list.classList.add("hidden");
+        return;
+      }
+      for (const t of data.results) {
+        const item = el("button", "ac-item");
+        item.type = "button";
+        const left = el("div");
+        left.appendChild(el("div", "ac-title", `${t.train_number} — ${t.train_name}`));
+        left.appendChild(el("div", "ac-sub", `${t.source_name} (${t.source_code}) → ${t.destination_name} (${t.destination_code})`));
+        const right = el("span", "type-badge", t.train_type);
+        item.appendChild(left);
+        item.appendChild(right);
+        item.addEventListener("click", () => {
+          $("train-input").value = t.train_number;
+          list.classList.add("hidden");
+          fetchTrainStatus(t.train_number, $("date-input").value || null, false);
+        });
+        list.appendChild(item);
+      }
+      list.classList.remove("hidden");
+    } catch {
+      list.classList.add("hidden");
+    }
+  }
+
+  function updateUrlParams(trainNumber, dateStr) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("train", trainNumber);
+    if (dateStr) {
+      url.searchParams.set("date", dateStr);
+    } else {
+      url.searchParams.delete("date");
+    }
+    window.history.replaceState({}, "", url.toString());
+  }
+
+  async function fetchTrainStatus(trainNumber, dateStr = null, refresh = false) {
+    const cleaned = String(trainNumber || "").trim();
+    if (!/^\d{5}$/.test(cleaned)) {
+      showError("Please enter a valid 5-digit Indian Railways train number (for example: 12952).");
+      return;
+    }
+
+    hideError();
+    $("autocomplete-list").classList.add("hidden");
+    $("loading-state").classList.remove("hidden");
+
+    const params = new URLSearchParams();
+    if (dateStr) params.set("date", dateStr);
+    if (refresh) params.set("refresh", "true");
+    const qs = params.toString() ? `?${params.toString()}` : "";
+
+    try {
+      const res = await fetch(`/api/trains/${encodeURIComponent(cleaned)}/status${qs}`);
+      const payload = await res.json();
+      if (!res.ok) {
+        $("loading-state").classList.add("hidden");
+        showError(payload.detail || "Unable to fetch live train status right now.");
+        return;
+      }
+      state.currentTrain = cleaned;
+      state.currentDate = dateStr;
+      updateUrlParams(cleaned, dateStr);
+      renderDashboard(payload);
+      loadHealth();
+      scheduleAutoRefresh();
+    } catch {
+      showError("Network error while reaching the RailPulse backend.");
+    } finally {
+      $("loading-state").classList.add("hidden");
+    }
+  }
+
+  async function handleAskSubmit(e) {
+    e.preventDefault();
+    const question = $("ask-input").value.trim();
+    if (question.length < 2) return;
+
+    hideError();
+    $("loading-state").classList.remove("hidden");
+    try {
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showError(data.detail || "Could not process your question.");
+        return;
+      }
+
+      $("ai-answer-card").classList.remove("hidden");
+      $("ai-answer-text").textContent = data.answer;
+      $("ai-answer-meta").textContent = `Intent: ${data.intent} · Source: ${data.answer_source}`;
+
+      if (data.live_status) {
+        state.currentTrain = data.live_status.train_number;
+        state.currentDate = null;
+        updateUrlParams(data.live_status.train_number, null);
+        renderDashboard(data.live_status);
+        scheduleAutoRefresh();
+      }
+    } catch {
+      showError("Network error while asking the assistant.");
+    } finally {
+      $("loading-state").classList.add("hidden");
+    }
+  }
+
+  function renderDashboard(data) {
+    $("dashboard").classList.remove("hidden");
+    showNotice(data.warning || "");
+
+    $("train-number-badge").textContent = data.train_number;
+    $("train-type-badge").textContent = data.train_type;
+
+    const srcBadge = $("source-badge");
+    if (data.is_demo) {
+      srcBadge.textContent = data.data_source === "demo_fallback" ? "DEMO FALLBACK" : "DEMO • SIMULATED";
+      srcBadge.classList.remove("live");
+    } else {
+      srcBadge.textContent = data.cached ? "LIVE • CACHED" : "LIVE FEED";
+      srcBadge.classList.add("live");
+    }
+
+    $("train-name").textContent = data.train_name;
+    $("train-route").textContent = `${data.source_name} (${data.source_code}) → ${data.destination_name} (${data.destination_code})`;
+
+    const delayPill = $("delay-pill");
+    delayPill.className = `delay-pill ${severityClass(data.delay_severity)}`;
+    delayPill.textContent = formatDelay(data.current_delay_minutes);
+
+    $("status-message").textContent = data.status_message;
+    $("progress-origin").textContent = data.source_code;
+    $("progress-dest").textContent = data.destination_code;
+    $("progress-center").textContent = `${data.distance_covered_km} km / ${data.total_distance_km} km (${data.progress_pct}%)`;
+    $("progress-fill").style.width = `${data.progress_pct}%`;
+    $("train-marker").style.left = `${data.progress_pct}%`;
+
+    $("metric-state").textContent = data.run_state.replace("_", " ");
+    $("metric-next").textContent = data.next_station_code
+      ? `${data.next_station_code} · ${data.next_station_eta || "--"}${data.next_station_platform ? ` (PF ${data.next_station_platform})` : ""}`
+      : "Destination";
+    $("metric-speed").textContent = data.average_speed_kmph > 0 ? `${data.average_speed_kmph} km/h` : "--";
+    $("metric-date").textContent = data.journey_date;
+    $("metric-updated").textContent = data.last_updated_ist;
+
+    renderTimeline(data);
+    renderForecast(data.prediction);
+  }
+
+  function renderTimeline(data) {
+    const wrap = $("timeline-list");
+    wrap.replaceChildren();
+
+    let anchorPlaced = false;
+    for (const stop of data.stops || []) {
+      const statusCls = stop.status.toLowerCase();
+      const isCurrentAnchor =
+        stop.status === "AT_STATION" ||
+        (!anchorPlaced && stop.station_code === data.current_station_code && data.run_state === "IN_TRANSIT");
+      if (isCurrentAnchor) anchorPlaced = true;
+
+      const row = el("div", `stop-row ${statusCls}${isCurrentAnchor ? " current-anchor" : ""}`);
+      if (isCurrentAnchor) row.id = "current-stop-anchor";
+
+      const rail = el("div", "stop-rail");
+      rail.appendChild(el("span", "stop-dot"));
+
+      const body = el("div", "stop-body");
+      const titleLine = el("div");
+      titleLine.appendChild(el("span", "stop-name", stop.station_name));
+      titleLine.appendChild(el("span", "stop-code", stop.station_code));
+      body.appendChild(titleLine);
+
+      const metaParts = [`${stop.distance_km} km`, `Day ${stop.day}`];
+      if (stop.platform) metaParts.push(`PF ${stop.platform}`);
+      if (stop.halt_minutes > 0) metaParts.push(`Halt ${stop.halt_minutes}m`);
+      if (stop.status === "AT_STATION") metaParts.push("Current");
+      body.appendChild(el("div", "stop-meta", metaParts.join(" · ")));
+
+      const times = el("div", "stop-times");
+      const exp = stop.expected_arrival || stop.expected_departure || "--";
+      const sch = stop.scheduled_arrival || stop.scheduled_departure || "--";
+      times.appendChild(el("div", "time-exp", `${exp} IST`));
+      times.appendChild(el("div", "time-sched", `Sch ${sch}`));
+
+      const delayVal = stop.delay_minutes || 0;
+      const badgeCls = delayVal <= 5 ? "ok" : delayVal <= 25 ? "late" : "bad";
+      times.appendChild(el("span", `delay-mini ${badgeCls}`, delayVal <= 5 ? "On time" : `+${delayVal}m`));
+
+      row.appendChild(rail);
+      row.appendChild(body);
+      row.appendChild(times);
+      wrap.appendChild(row);
+    }
+  }
+
+  function renderForecast(pred) {
+    if (!pred) return;
+    $("model-version").textContent = pred.model_version;
+    const risk = $("risk-badge");
+    risk.textContent = `${pred.congestion_risk} Risk`;
+    risk.className = `risk-badge ${pred.congestion_risk.toLowerCase()}`;
+
+    $("pred-current").textContent = `${pred.current_delay_minutes}m`;
+    $("pred-final").textContent = `${pred.predicted_final_delay_minutes}m`;
+    const deltaSign = pred.delay_delta_minutes > 0 ? "+" : "";
+    $("pred-delta").textContent = `${deltaSign}${pred.delay_delta_minutes}m`;
+    $("pred-confidence").textContent = `${Math.round(pred.confidence * 100)}%`;
+    $("pred-band").textContent = `${pred.uncertainty_band_minutes[0]} – ${pred.uncertainty_band_minutes[1]} min`;
+
+    const factors = $("pred-factors");
+    factors.replaceChildren();
+    for (const f of pred.factors || []) {
+      factors.appendChild(el("li", "", f));
+    }
+
+    renderForecastChart(pred.trajectory || []);
+  }
+
+  function renderForecastChart(points) {
+    const host = $("forecast-chart");
+    host.replaceChildren();
+    if (!points.length) {
+      host.appendChild(el("span", "muted-sm", "No upcoming stops left to project."));
+      return;
+    }
+
+    const ns = "http://www.w3.org/2000/svg";
+    const W = 380;
+    const H = 155;
+    const padL = 32;
+    const padR = 14;
+    const padT = 16;
+    const padB = 28;
+    const chartW = W - padL - padR;
+    const chartH = H - padT - padB;
+
+    const maxVal = Math.max(15, ...points.map((p) => p.upper_bound_minutes));
+    const xAt = (i) => (points.length === 1 ? padL + chartW / 2 : padL + (i / (points.length - 1)) * chartW);
+    const yAt = (v) => padT + chartH - (Math.min(maxVal, Math.max(0, v)) / maxVal) * chartH;
+
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("width", "100%");
+    svg.setAttribute("height", "155");
+
+    // Horizontal grid lines
+    for (const frac of [0, 0.5, 1]) {
+      const val = Math.round(maxVal * frac);
+      const y = yAt(val);
+      const line = document.createElementNS(ns, "line");
+      line.setAttribute("x1", padL);
+      line.setAttribute("x2", W - padR);
+      line.setAttribute("y1", y);
+      line.setAttribute("y2", y);
+      line.setAttribute("stroke", "rgba(148,163,184,0.22)");
+      line.setAttribute("stroke-dasharray", frac === 0 ? "" : "3 3");
+      svg.appendChild(line);
+
+      const lbl = document.createElementNS(ns, "text");
+      lbl.setAttribute("x", padL - 6);
+      lbl.setAttribute("y", y + 3);
+      lbl.setAttribute("text-anchor", "end");
+      lbl.setAttribute("fill", "var(--muted)");
+      lbl.setAttribute("font-size", "10");
+      lbl.textContent = `${val}`;
+      svg.appendChild(lbl);
+    }
+
+    // Confidence band polygon
+    const upperCoords = points.map((p, i) => `${xAt(i)},${yAt(p.upper_bound_minutes)}`);
+    const lowerCoords = [...points].reverse().map((p, idx) => {
+      const i = points.length - 1 - idx;
+      return `${xAt(i)},${yAt(p.lower_bound_minutes)}`;
+    });
+    const band = document.createElementNS(ns, "polygon");
+    band.setAttribute("points", [...upperCoords, ...lowerCoords].join(" "));
+    band.setAttribute("fill", "rgba(245, 158, 11, 0.16)");
+    svg.appendChild(band);
+
+    // Main forecast line
+    const linePts = points.map((p, i) => `${xAt(i)},${yAt(p.predicted_delay_minutes)}`).join(" ");
+    const polyline = document.createElementNS(ns, "polyline");
+    polyline.setAttribute("points", linePts);
+    polyline.setAttribute("fill", "none");
+    polyline.setAttribute("stroke", "#f59e0b");
+    polyline.setAttribute("stroke-width", "2.5");
+    polyline.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(polyline);
+
+    // Dots & station labels
+    points.forEach((p, i) => {
+      const cx = xAt(i);
+      const cy = yAt(p.predicted_delay_minutes);
+      const dot = document.createElementNS(ns, "circle");
+      dot.setAttribute("cx", cx);
+      dot.setAttribute("cy", cy);
+      dot.setAttribute("r", "3.5");
+      dot.setAttribute("fill", "#f59e0b");
+      const title = document.createElementNS(ns, "title");
+      title.textContent = `${p.station_name} (${p.station_code}): ${p.predicted_delay_minutes}m (${p.lower_bound_minutes}–${p.upper_bound_minutes}m)`;
+      dot.appendChild(title);
+      svg.appendChild(dot);
+
+      const showLabel = points.length <= 6 || i === 0 || i === points.length - 1 || i % 2 === 0;
+      if (showLabel) {
+        const xlbl = document.createElementNS(ns, "text");
+        xlbl.setAttribute("x", cx);
+        xlbl.setAttribute("y", H - 8);
+        xlbl.setAttribute("text-anchor", "middle");
+        xlbl.setAttribute("fill", "var(--muted)");
+        xlbl.setAttribute("font-size", "9.5");
+        xlbl.textContent = p.station_code;
+        svg.appendChild(xlbl);
+      }
+    });
+
+    host.appendChild(svg);
+  }
+
+  function scheduleAutoRefresh() {
+    if (state.autoRefreshTimer) {
+      clearInterval(state.autoRefreshTimer);
+      state.autoRefreshTimer = null;
+    }
+    if (!$("auto-refresh").checked || !state.currentTrain) return;
+    state.autoRefreshTimer = setInterval(() => {
+      if (state.currentTrain && document.visibilityState === "visible") {
+        fetchTrainStatus(state.currentTrain, state.currentDate, false);
+      }
+    }, 30000);
+  }
+
+  function initEvents() {
+    $("tab-track").addEventListener("click", () => {
+      $("tab-track").classList.add("active");
+      $("tab-ask").classList.remove("active");
+      $("search-form").classList.remove("hidden");
+      $("ask-form").classList.add("hidden");
+    });
+
+    $("tab-ask").addEventListener("click", () => {
+      $("tab-ask").classList.add("active");
+      $("tab-track").classList.remove("active");
+      $("ask-form").classList.remove("hidden");
+      $("search-form").classList.add("hidden");
+      $("ask-input").focus();
+    });
+
+    $("search-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const raw = $("train-input").value.trim();
+      if (/^\d{5}$/.test(raw)) {
+        fetchTrainStatus(raw, $("date-input").value || null, false);
+        return;
+      }
+      // If user typed a name like "Vande Bharat", resolve top search match automatically
+      try {
+        const res = await fetch(`/api/trains/search?q=${encodeURIComponent(raw)}&limit=1`);
+        const data = await res.json();
+        if (data.results && data.results.length > 0) {
+          const num = data.results[0].train_number;
+          $("train-input").value = num;
+          fetchTrainStatus(num, $("date-input").value || null, false);
+        } else {
+          showError(`No matching train found for "${raw}". Try a 5-digit train number.`);
+        }
+      } catch {
+        showError("Unable to search trains right now.");
+      }
+    });
+
+    $("ask-form").addEventListener("submit", handleAskSubmit);
+
+    $("train-input").addEventListener("input", (e) => {
+      clearTimeout(state.searchDebounce);
+      const val = e.target.value;
+      state.searchDebounce = setTimeout(() => handleAutocomplete(val), 180);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".input-wrap")) {
+        $("autocomplete-list").classList.add("hidden");
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) {
+        e.preventDefault();
+        $("train-input").focus();
+      }
+    });
+
+    $("refresh-btn").addEventListener("click", () => {
+      if (state.currentTrain) fetchTrainStatus(state.currentTrain, state.currentDate, true);
+    });
+
+    $("share-btn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        const btn = $("share-btn");
+        btn.textContent = "✓ Copied";
+        setTimeout(() => { btn.textContent = "↗ Share"; }, 1800);
+      } catch {
+        showNotice(`Share this URL: ${window.location.href}`);
+      }
+    });
+
+    $("auto-refresh").addEventListener("change", scheduleAutoRefresh);
+
+    $("jump-current-btn").addEventListener("click", () => {
+      const anchor = $("current-stop-anchor");
+      if (anchor) anchor.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
+  function bootstrap() {
+    initTheme();
+    initEvents();
+    updateISTClock();
+    setInterval(updateISTClock, 1000);
+    loadHealth();
+    loadPopularTrains();
+
+    const params = new URLSearchParams(window.location.search);
+    const urlTrain = params.get("train");
+    const urlDate = params.get("date");
+    if (urlDate) $("date-input").value = urlDate;
+
+    const initialTrain = urlTrain && /^\d{5}$/.test(urlTrain) ? urlTrain : "12952";
+    $("train-input").value = initialTrain;
+    fetchTrainStatus(initialTrain, urlDate || null, false);
+  }
+
+  document.addEventListener("DOMContentLoaded", bootstrap);
+})();
