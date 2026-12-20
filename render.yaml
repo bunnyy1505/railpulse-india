@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: railpulse-india
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: RAIL_PROVIDER
+        value: auto
+      - key: ALLOW_DEMO_FALLBACK
+        value: "true"
+      - key: ENABLE_TELEMETRY
+        value: "true"
+      - key: RAPIDAPI_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
