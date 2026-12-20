@@ -134,11 +134,11 @@
           <div class="status-right">
             <div id="delay-pill" class="delay-pill on-time">ON TIME</div>
             <div class="toolbar-mini">
-              <button id="refresh-btn" class="mini-btn" type="button" title="Refresh status">↻ Refresh</button>
+              <button id="refresh-btn" class="mini-btn" type="button" title="Refresh status (respects smart cache)">↻ Refresh</button>
               <button id="share-btn" class="mini-btn" type="button" title="Copy shareable link">↗ Share</button>
-              <label class="toggle-chip" title="Auto-refresh every 30 seconds">
-                <input id="auto-refresh" type="checkbox" checked />
-                <span>Auto 30s</span>
+              <label class="toggle-chip" title="Off by default for quota-friendly on-demand tracking; enables 2-min polling">
+                <input id="auto-refresh" type="checkbox" />
+                <span>Auto 2m</span>
               </label>
             </div>
           </div>

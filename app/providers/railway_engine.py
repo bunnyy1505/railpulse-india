@@ -18,6 +18,7 @@ from app.config import IST
 from app.data.trains_catalog import TRAIN_BY_NUMBER, search_catalog
 from app.models import StationStatus, StationStop, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import LiveRailProvider, ProviderError, TrainNotFoundError, classify_delay
+from app.services.cache import TTLCache
 
 
 def _to_float(raw: Any, default: float = 0.0) -> float:
@@ -61,10 +62,17 @@ class RailwayEngineProvider(LiveRailProvider):
         api_key: str,
         base_url: str = "https://railway-engine.apkscope.workers.dev",
         timeout: float = 12.0,
+        route_cache_ttl_seconds: int = 86400,
     ) -> None:
         self.api_key = api_key.strip()
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        # Static train routes rarely change — caching for 24h cuts upstream API calls by 50%!
+        self.route_cache: TTLCache[dict[str, Any]] = TTLCache(
+            ttl_seconds=route_cache_ttl_seconds,
+            stale_ttl_seconds=route_cache_ttl_seconds,
+            max_size=512,
+        )
 
     def _headers(self) -> dict[str, str]:
         return {"x-api-key": self.api_key}
@@ -158,15 +166,20 @@ class RailwayEngineProvider(LiveRailProvider):
                 )
                 route_payload: dict[str, Any] | None = None
                 if status_resp.status_code == 200:
-                    try:
-                        route_resp = await client.get(
-                            f"{self.base_url}/v1/train/{cleaned}/route",
-                            headers=self._headers(),
-                        )
-                        if route_resp.status_code == 200:
-                            route_payload = route_resp.json()
-                    except (httpx.HTTPError, ValueError):
-                        route_payload = None
+                    route_payload = self.route_cache.get(cleaned)
+                    if route_payload is None:
+                        try:
+                            route_resp = await client.get(
+                                f"{self.base_url}/v1/train/{cleaned}/route",
+                                headers=self._headers(),
+                            )
+                            if route_resp.status_code == 200:
+                                parsed_route = route_resp.json()
+                                if isinstance(parsed_route, dict):
+                                    route_payload = parsed_route
+                                    self.route_cache.set(cleaned, parsed_route)
+                        except (httpx.HTTPError, ValueError):
+                            route_payload = self.route_cache.get_stale(cleaned)
         except httpx.TimeoutException as exc:
             raise ProviderError("Railway Engine API timed out. Please retry shortly.", status_code=504) from exc
         except httpx.HTTPError as exc:

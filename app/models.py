@@ -97,6 +97,8 @@ class TrainLiveStatus(BaseModel):
     data_source: str
     is_demo: bool = False
     cached: bool = False
+    cache_expires_in_seconds: int = 0
+    tracking_mode: str = "on_demand"
     warning: str | None = None
     stops: list[StationStop] = Field(default_factory=list)
     prediction: DelayPrediction | None = None
@@ -145,5 +147,6 @@ class HealthResponse(BaseModel):
     llm_provider: str
     delay_model_version: str
     cache_entries: int
+    cache_stats: dict[str, Any] = Field(default_factory=dict)
     telemetry: dict[str, Any]
     server_time_ist: str

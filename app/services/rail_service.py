@@ -1,9 +1,17 @@
-"""Orchestrates live rail providers, TTL caching, AI delay prediction, and telemetry logging."""
+"""Orchestrates live rail providers with quota-optimal on-demand caching:
+
+1. Adaptive state-aware TTL (90s IN_TRANSIT, 10m NOT_STARTED, 1h ARRIVED/CANCELLED)
+2. Singleflight request coalescing (concurrent requests share 1 upstream call)
+3. Minimum refresh cooldown (prevents ?refresh=true spam from exhausting quotas)
+4. Stale-while-error fallback (serves last real cached response during 429/timeout)
+"""
 
 from __future__ import annotations
 
+import asyncio
+
 from app.config import Settings
-from app.models import TrainLiveStatus, TrainSummary
+from app.models import TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import LiveRailProvider, ProviderError
 from app.providers.demo import DemoRailProvider
 from app.providers.railway_engine import RailwayEngineProvider
@@ -16,11 +24,18 @@ from app.services.telemetry import TelemetryStore
 class RailService:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.cache: TTLCache[TrainLiveStatus] = TTLCache(ttl_seconds=settings.cache_ttl_seconds)
+        self.cache: TTLCache[TrainLiveStatus] = TTLCache(
+            ttl_seconds=settings.cache_ttl_seconds,
+            stale_ttl_seconds=settings.stale_if_error_ttl_seconds,
+        )
         self.predictor = DelayPredictor(model_path=settings.delay_model_path)
         self.telemetry = TelemetryStore(db_path=settings.telemetry_db_path, enabled=settings.enable_telemetry)
         self.demo_provider = DemoRailProvider()
         self.primary_provider: LiveRailProvider = self._build_primary_provider(settings)
+        self._inflight: dict[str, asyncio.Future[TrainLiveStatus]] = {}
+        self._inflight_lock = asyncio.Lock()
+        self.upstream_calls = 0
+        self.coalesced_requests = 0
 
     def _build_primary_provider(self, settings: Settings) -> LiveRailProvider:
         if settings.active_provider_name == "railway_engine" and settings.railway_engine_api_key:
@@ -28,6 +43,7 @@ class RailService:
                 api_key=settings.railway_engine_api_key,
                 base_url=settings.railway_engine_base_url,
                 timeout=settings.railway_engine_timeout_seconds,
+                route_cache_ttl_seconds=settings.route_cache_ttl_seconds,
             )
         if settings.active_provider_name == "rapidapi" and settings.rapidapi_key:
             return RapidApiIRCTCProvider(
@@ -36,6 +52,32 @@ class RailService:
                 timeout=settings.rapidapi_timeout_seconds,
             )
         return self.demo_provider
+
+    def _ttl_for_state(self, state: TrainRunState) -> int:
+        if state == TrainRunState.NOT_STARTED:
+            return self.settings.cache_not_started_ttl_seconds
+        if state in {TrainRunState.ARRIVED, TrainRunState.CANCELLED}:
+            return self.settings.cache_arrived_ttl_seconds
+        return self.settings.cache_ttl_seconds
+
+    def get_cache_stats(self) -> dict[str, object]:
+        base = self.cache.stats()
+        route_entries = 0
+        route_hits = 0
+        if isinstance(self.primary_provider, RailwayEngineProvider):
+            route_entries = self.primary_provider.route_cache.size()
+            route_hits = self.primary_provider.route_cache.hits
+        saved = base["hits"] + base["stale_hits"] + self.coalesced_requests + route_hits
+        return {
+            **base,
+            "entries": self.cache.size(),
+            "route_cache_entries": route_entries,
+            "coalesced": self.coalesced_requests,
+            "upstream_calls": self.upstream_calls,
+            "saved_calls": saved,
+            "default_ttl_seconds": self.settings.cache_ttl_seconds,
+            "refresh_cooldown_seconds": self.settings.min_refresh_cooldown_seconds,
+        }
 
     async def search_trains(self, query: str, limit: int = 10) -> list[TrainSummary]:
         return await self.primary_provider.search_trains(query, limit=limit)
@@ -49,20 +91,80 @@ class RailService:
         cleaned = train_number.strip()
         cache_key = f"{cleaned}:{journey_date or 'auto'}"
 
-        if not bypass_cache:
-            cached = self.cache.get(cache_key)
-            if cached is not None:
-                return cached.model_copy(update={"cached": True})
+        # Always check cache first; even ?refresh=true respects the minimum cooldown window.
+        cached, remaining_ttl = self.cache.get_with_meta(cache_key)
+        if cached is not None:
+            age = self.cache.get_age_seconds(cache_key)
+            within_cooldown = age is not None and age < self.settings.min_refresh_cooldown_seconds
+            if not bypass_cache or within_cooldown:
+                return cached.model_copy(
+                    update={
+                        "cached": True,
+                        "cache_expires_in_seconds": remaining_ttl,
+                        "tracking_mode": "on_demand",
+                    }
+                )
+
+        # Singleflight coalescing: concurrent misses for the same train share one upstream request.
+        async with self._inflight_lock:
+            existing = self._inflight.get(cache_key)
+            if existing is not None:
+                self.coalesced_requests += 1
+                is_owner = False
+            else:
+                loop = asyncio.get_running_loop()
+                existing = loop.create_future()
+                self._inflight[cache_key] = existing
+                is_owner = True
+
+        if not is_owner:
+            shared = await asyncio.shield(existing)
+            return shared.model_copy(
+                update={
+                    "cached": True,
+                    "cache_expires_in_seconds": max(1, self.settings.cache_ttl_seconds),
+                    "tracking_mode": "on_demand",
+                }
+            )
 
         try:
-            status = await self.primary_provider.get_live_status(cleaned, journey_date=journey_date)
+            status = await self._fetch_and_enrich(cleaned, journey_date, cache_key)
+            existing.set_result(status)
+            return status
+        except Exception as exc:
+            existing.set_exception(exc)
+            raise
+        finally:
+            async with self._inflight_lock:
+                self._inflight.pop(cache_key, None)
+
+    async def _fetch_and_enrich(
+        self,
+        train_number: str,
+        journey_date: str | None,
+        cache_key: str,
+    ) -> TrainLiveStatus:
+        try:
+            self.upstream_calls += 1
+            status = await self.primary_provider.get_live_status(train_number, journey_date=journey_date)
         except ProviderError as exc:
+            # Prefer last real cached response over failing or switching to demo when upstream blips.
+            stale = self.cache.get_stale(cache_key)
+            if stale is not None and exc.status_code in {429, 502, 503, 504}:
+                return stale.model_copy(
+                    update={
+                        "cached": True,
+                        "cache_expires_in_seconds": 0,
+                        "tracking_mode": "on_demand",
+                        "warning": f"Serving last cached position ({exc.message}).",
+                    }
+                )
             if (
                 self.settings.allow_demo_fallback
                 and self.primary_provider.name != "demo"
                 and exc.status_code in {429, 502, 503, 504}
             ):
-                status = await self.demo_provider.get_live_status(cleaned, journey_date=journey_date)
+                status = await self.demo_provider.get_live_status(train_number, journey_date=journey_date)
                 status = status.model_copy(
                     update={
                         "data_source": "demo_fallback",
@@ -74,7 +176,10 @@ class RailService:
 
         status.prediction = self.predictor.predict(status)
         status.cached = False
+        status.tracking_mode = "on_demand"
 
-        self.cache.set(cache_key, status)
+        ttl = self._ttl_for_state(status.run_state)
+        status.cache_expires_in_seconds = ttl
+        self.cache.set(cache_key, status, ttl_seconds=ttl)
         self.telemetry.record(status)
         return status

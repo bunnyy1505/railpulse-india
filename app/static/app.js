@@ -97,7 +97,10 @@
         text.textContent = `Live Feed (${data.provider}) · Model: ${data.delay_model_version}`;
       }
       const snaps = data.telemetry?.snapshots ?? 0;
-      $("telemetry-info").textContent = `Telemetry logged: ${snaps} snapshots · LLM: ${data.llm_provider}`;
+      const saved = data.cache_stats?.saved_calls ?? 0;
+      const hitRate = data.cache_stats?.hit_rate_pct ?? 0;
+      $("telemetry-info").textContent =
+        `On-demand cache · Saved calls: ${saved} (${hitRate}% hit) · Telemetry: ${snaps}`;
     } catch {
       $("feed-pill-text").textContent = "Backend unreachable";
     }
@@ -127,7 +130,7 @@
 
   async function handleAutocomplete(query) {
     const list = $("autocomplete-list");
-    if (!query.trim()) {
+    if (query.trim().length < 2) {
       list.classList.add("hidden");
       return;
     }
@@ -255,11 +258,17 @@
     $("train-type-badge").textContent = data.train_type;
 
     const srcBadge = $("source-badge");
+    const ttl = data.cache_expires_in_seconds || 0;
+    const ttlLabel = ttl >= 60 ? `${Math.round(ttl / 60)}m` : `${ttl}s`;
     if (data.is_demo) {
-      srcBadge.textContent = data.data_source === "demo_fallback" ? "DEMO FALLBACK" : "DEMO • SIMULATED";
+      srcBadge.textContent = data.data_source === "demo_fallback"
+        ? "DEMO FALLBACK"
+        : data.cached
+          ? `DEMO • CACHED (${ttlLabel})`
+          : "DEMO • ON-DEMAND";
       srcBadge.classList.remove("live");
     } else {
-      srcBadge.textContent = data.cached ? "LIVE • CACHED" : "LIVE FEED";
+      srcBadge.textContent = data.cached ? `LIVE • CACHED (${ttlLabel})` : `LIVE • FRESH (${ttlLabel} TTL)`;
       srcBadge.classList.add("live");
     }
 
@@ -465,12 +474,13 @@
       clearInterval(state.autoRefreshTimer);
       state.autoRefreshTimer = null;
     }
+    // Strictly on-demand by default; optional polling runs only every 120s when tab is visible.
     if (!$("auto-refresh").checked || !state.currentTrain) return;
     state.autoRefreshTimer = setInterval(() => {
       if (state.currentTrain && document.visibilityState === "visible") {
         fetchTrainStatus(state.currentTrain, state.currentDate, false);
       }
-    }, 30000);
+    }, 120000);
   }
 
   function initEvents() {
@@ -517,7 +527,7 @@
     $("train-input").addEventListener("input", (e) => {
       clearTimeout(state.searchDebounce);
       const val = e.target.value;
-      state.searchDebounce = setTimeout(() => handleAutocomplete(val), 180);
+      state.searchDebounce = setTimeout(() => handleAutocomplete(val), 300);
     });
 
     document.addEventListener("click", (e) => {
@@ -534,7 +544,8 @@
     });
 
     $("refresh-btn").addEventListener("click", () => {
-      if (state.currentTrain) fetchTrainStatus(state.currentTrain, state.currentDate, true);
+      // Honor server cache & cooldown so manual clicks never waste API quota.
+      if (state.currentTrain) fetchTrainStatus(state.currentTrain, state.currentDate, false);
     });
 
     $("share-btn").addEventListener("click", async () => {
@@ -569,9 +580,11 @@
     const urlDate = params.get("date");
     if (urlDate) $("date-input").value = urlDate;
 
-    const initialTrain = urlTrain && /^\d{5}$/.test(urlTrain) ? urlTrain : "12952";
-    $("train-input").value = initialTrain;
-    fetchTrainStatus(initialTrain, urlDate || null, false);
+    // Strictly on-demand: only auto-fetch on page load when a shareable ?train= param is in the URL.
+    if (urlTrain && /^\d{5}$/.test(urlTrain)) {
+      $("train-input").value = urlTrain;
+      fetchTrainStatus(urlTrain, urlDate || null, false);
+    }
   }
 
   document.addEventListener("DOMContentLoaded", bootstrap);

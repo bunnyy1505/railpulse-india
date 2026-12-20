@@ -71,6 +71,7 @@ def create_app() -> FastAPI:
             llm_provider=settings.active_llm_name,
             delay_model_version=rail_service.predictor.version,
             cache_entries=rail_service.cache.size(),
+            cache_stats=rail_service.get_cache_stats(),
             telemetry=rail_service.telemetry.get_stats(),
             server_time_ist=datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S IST"),
         )
