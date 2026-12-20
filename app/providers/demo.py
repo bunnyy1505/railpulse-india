@@ -323,6 +323,6 @@ class DemoRailProvider(LiveRailProvider):
             last_updated_ist=now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
             data_source="demo",
             is_demo=True,
-            warning="Simulated live status synced to IST clock. Set RAPIDAPI_KEY in .env for real IRCTC live feeds.",
+            warning="Simulated live status synced to IST clock. Set RAILWAY_ENGINE_API_KEY (free) or RAPIDAPI_KEY in .env for real live feeds.",
             stops=stops_out,
         )

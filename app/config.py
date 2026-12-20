@@ -78,8 +78,17 @@ class Settings:
     host: str = field(default_factory=lambda: os.getenv("HOST", "0.0.0.0"))
     port: int = field(default_factory=lambda: _parse_int(os.getenv("PORT"), 8000))
 
-    # Data provider: "auto" (uses RapidAPI if key set, else demo), "demo", or "rapidapi"
+    # Data provider: "auto" (railway_engine -> rapidapi -> demo), "railway_engine", "rapidapi", or "demo"
     rail_provider: str = field(default_factory=lambda: os.getenv("RAIL_PROVIDER", "auto").lower())
+    railway_engine_api_key: str = field(default_factory=lambda: os.getenv("RAILWAY_ENGINE_API_KEY", "").strip())
+    railway_engine_base_url: str = field(
+        default_factory=lambda: os.getenv(
+            "RAILWAY_ENGINE_BASE_URL", "https://railway-engine.apkscope.workers.dev"
+        ).rstrip("/")
+    )
+    railway_engine_timeout_seconds: float = field(
+        default_factory=lambda: float(os.getenv("RAILWAY_ENGINE_TIMEOUT_SECONDS", "12.0"))
+    )
     rapidapi_key: str = field(default_factory=lambda: os.getenv("RAPIDAPI_KEY", "").strip())
     rapidapi_host: str = field(
         default_factory=lambda: os.getenv("RAPIDAPI_HOST", "indian-railway-irctc.p.rapidapi.com").strip()
@@ -123,9 +132,19 @@ class Settings:
     def active_provider_name(self) -> str:
         if self.rail_provider == "demo":
             return "demo"
+        if self.rail_provider == "railway_engine":
+            return (
+                "railway_engine"
+                if self.railway_engine_api_key
+                else ("demo" if self.allow_demo_fallback else "railway_engine")
+            )
         if self.rail_provider == "rapidapi":
             return "rapidapi" if self.rapidapi_key else ("demo" if self.allow_demo_fallback else "rapidapi")
-        return "rapidapi" if self.rapidapi_key else "demo"
+        if self.railway_engine_api_key:
+            return "railway_engine"
+        if self.rapidapi_key:
+            return "rapidapi"
+        return "demo"
 
     @property
     def active_llm_name(self) -> str:

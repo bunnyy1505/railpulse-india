@@ -6,6 +6,7 @@ from app.config import Settings
 from app.models import TrainLiveStatus, TrainSummary
 from app.providers.base import LiveRailProvider, ProviderError
 from app.providers.demo import DemoRailProvider
+from app.providers.railway_engine import RailwayEngineProvider
 from app.providers.rapidapi import RapidApiIRCTCProvider
 from app.services.cache import TTLCache
 from app.services.delay_predictor import DelayPredictor
@@ -22,6 +23,12 @@ class RailService:
         self.primary_provider: LiveRailProvider = self._build_primary_provider(settings)
 
     def _build_primary_provider(self, settings: Settings) -> LiveRailProvider:
+        if settings.active_provider_name == "railway_engine" and settings.railway_engine_api_key:
+            return RailwayEngineProvider(
+                api_key=settings.railway_engine_api_key,
+                base_url=settings.railway_engine_base_url,
+                timeout=settings.railway_engine_timeout_seconds,
+            )
         if settings.active_provider_name == "rapidapi" and settings.rapidapi_key:
             return RapidApiIRCTCProvider(
                 api_key=settings.rapidapi_key,

@@ -49,7 +49,19 @@ Open **http://localhost:8000** in your browser. Interactive API docs are at **ht
 
 ## Connect Real Live Indian Railways Data
 
-1. Subscribe to an Indian Railways API on [RapidAPI](https://rapidapi.com/) (free tiers are available for `indian-railway-irctc.p.rapidapi.com` or `irctc1.p.rapidapi.com`).
+### Option A: Railway Engine API (Free Tier — 60 req/min, Recommended)
+
+1. Sign in with Google at [https://railengine.vercel.app](https://railengine.vercel.app) and generate a free API key (`rwe1_*`).
+2. Copy `.env.example` to `.env` and set:
+   ```env
+   RAIL_PROVIDER=railway_engine
+   RAILWAY_ENGINE_API_KEY=rwe1_your_key_here
+   ```
+3. Restart the server — live requests call `https://railway-engine.apkscope.workers.dev/v1/train/{number}/status` (plus `/route`) with the `x-api-key` header, and the UI badge switches to **LIVE FEED**.
+
+### Option B: RapidAPI IRCTC
+
+1. Subscribe to an Indian Railways API on [RapidAPI](https://rapidapi.com/) (`indian-railway-irctc.p.rapidapi.com` or `irctc1.p.rapidapi.com`).
 2. Copy `.env.example` to `.env` and set:
    ```env
    RAIL_PROVIDER=rapidapi
