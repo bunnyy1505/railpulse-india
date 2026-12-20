@@ -1,10 +1,10 @@
 """RailRadar API provider (https://api.railradar.in — free developer tier).
 
-Fetches live running status via:
+Fetches live running status (including full route, halts, platforms, speeds,
+and predicted delays) in a SINGLE call via:
     GET {base_url}/v1/trains/{train_number}/live
-and caches static train schedule/route for 24 hours via:
-    GET {base_url}/v1/trains/{train_number}
 using `Authorization: Bearer <RAILRADAR_API_KEY>` (keys prefixed with `rg_`).
+Falls back to a 24-hour cached schedule call only if a response omits `route`.
 """
 
 from __future__ import annotations
@@ -39,17 +39,38 @@ def _to_int(raw: Any, default: int = 0) -> int:
         return default
 
 
+def _parse_iso_dt(raw: Any) -> datetime | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if "T" not in text:
+        return None
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(IST)
+    except ValueError:
+        return None
+
+
 def _format_time(raw: Any) -> str | None:
     if not raw:
         return None
+    dt = _parse_iso_dt(raw)
+    if dt is not None:
+        return dt.strftime("%H:%M")
     text = str(raw).strip()
-    if "T" in text:
-        try:
-            dt = datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(IST)
-            return dt.strftime("%H:%M")
-        except ValueError:
-            pass
     return text[:5] if len(text) >= 5 and text[2] == ":" else text
+
+
+def _compute_halt_minutes(stop: dict[str, Any]) -> int:
+    if stop.get("haltMinutes") is not None:
+        return max(0, _to_int(stop.get("haltMinutes"), 0))
+    if stop.get("halt") is not None:
+        return max(0, _to_int(stop.get("halt"), 0))
+    arr_dt = _parse_iso_dt(stop.get("scheduledArrival"))
+    dep_dt = _parse_iso_dt(stop.get("scheduledDeparture"))
+    if arr_dt and dep_dt and dep_dt >= arr_dt:
+        return int(round((dep_dt - arr_dt).total_seconds() / 60.0))
+    return 0
 
 
 class RailRadarProvider(LiveRailProvider):
@@ -67,7 +88,7 @@ class RailRadarProvider(LiveRailProvider):
         self.api_key = api_key.strip()
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
-        # Static train schedules rarely change — caching for 24h cuts live API calls by 50%.
+        # Static train schedules rarely change — caching for 24h cuts live API calls when fallback is needed.
         self.route_cache: TTLCache[dict[str, Any]] = TTLCache(
             ttl_seconds=route_cache_ttl_seconds,
             stale_ttl_seconds=route_cache_ttl_seconds,
@@ -103,22 +124,21 @@ class RailRadarProvider(LiveRailProvider):
             sched = await self._fetch_schedule(cleaned)
             if sched:
                 sdata = sched.get("data") if isinstance(sched.get("data"), dict) else sched
-                train_info = sdata.get("train") if isinstance(sdata.get("train"), dict) else sdata
-                raw_stops = sdata.get("route") or sdata.get("stops") or sdata.get("stations") or []
-                src = raw_stops[0] if raw_stops else {}
-                dst = raw_stops[-1] if raw_stops else {}
+                tinfo = sdata.get("train") if isinstance(sdata.get("train"), dict) else sdata
+                src_obj = tinfo.get("source") if isinstance(tinfo.get("source"), dict) else {}
+                dst_obj = tinfo.get("destination") if isinstance(tinfo.get("destination"), dict) else {}
                 summaries.insert(
                     0,
                     TrainSummary(
                         train_number=cleaned,
-                        train_name=str(train_info.get("trainName") or train_info.get("name") or f"Train {cleaned}"),
-                        train_type=str(train_info.get("type") or train_info.get("trainType") or "Express"),
-                        source_code=str(src.get("stationCode") or src.get("code") or train_info.get("sourceStationCode") or ""),
-                        source_name=str(src.get("stationName") or src.get("name") or ""),
-                        destination_code=str(dst.get("stationCode") or dst.get("code") or train_info.get("destinationStationCode") or ""),
-                        destination_name=str(dst.get("stationName") or dst.get("name") or ""),
-                        total_distance_km=_to_float(dst.get("distance") or dst.get("distanceKm"), 0.0),
-                        runs_on=[],
+                        train_name=str(tinfo.get("name") or tinfo.get("trainName") or f"Train {cleaned}"),
+                        train_type=str(tinfo.get("type") or tinfo.get("trainType") or "Express"),
+                        source_code=str(src_obj.get("code") or tinfo.get("sourceStationCode") or ""),
+                        source_name=str(src_obj.get("name") or ""),
+                        destination_code=str(dst_obj.get("code") or tinfo.get("destinationStationCode") or ""),
+                        destination_name=str(dst_obj.get("name") or ""),
+                        total_distance_km=_to_float(tinfo.get("distance"), 0.0),
+                        runs_on=list(tinfo.get("runDays") or []),
                         is_featured=False,
                     ),
                 )
@@ -188,14 +208,14 @@ class RailRadarProvider(LiveRailProvider):
             err_msg = str(live_payload.get("error") or live_payload.get("message") or "Upstream error")
             raise ProviderError(f"RailRadar error: {err_msg}", status_code=502)
 
-        # Fetch schedule only if live payload doesn't already contain full route stops (and it's 24h cached).
         ldata = live_payload.get("data") if isinstance(live_payload.get("data"), dict) else live_payload
         has_inline_route = bool(ldata.get("route") or ldata.get("stops") or ldata.get("stations"))
         schedule_payload = None if has_inline_route else await self._fetch_schedule(cleaned)
 
         return self.normalize_payload(
             train_number=cleaned,
-            journey_date=params.get("date") or str(ldata.get("journeyDate") or datetime.now(IST).date().isoformat()),
+            journey_date=params.get("date")
+            or str(ldata.get("startDate") or ldata.get("journeyDate") or datetime.now(IST).date().isoformat()),
             live_payload=live_payload,
             schedule_payload=schedule_payload,
         )
@@ -213,48 +233,55 @@ class RailRadarProvider(LiveRailProvider):
         sched_data: dict[str, Any] = {}
         if isinstance(schedule_payload, dict):
             sched_data = schedule_payload.get("data") if isinstance(schedule_payload.get("data"), dict) else schedule_payload
-        train_info = sched_data.get("train") if isinstance(sched_data.get("train"), dict) else sched_data
+        train_info = (
+            data.get("train")
+            if isinstance(data.get("train"), dict)
+            else sched_data.get("train")
+            if isinstance(sched_data.get("train"), dict)
+            else sched_data
+        )
 
         catalog_meta = TRAIN_BY_NUMBER.get(train_number)
         train_name = str(
             data.get("trainName")
-            or data.get("name")
-            or train_info.get("trainName")
             or train_info.get("name")
+            or train_info.get("trainName")
             or (catalog_meta.train_name if catalog_meta else f"Train {train_number}")
         )
         train_type = str(
-            data.get("trainType")
-            or train_info.get("type")
-            or train_info.get("trainType")
+            train_info.get("type")
+            or data.get("trainType")
             or (catalog_meta.train_type if catalog_meta else "Express")
         )
+
+        loc = data.get("currentLocation") if isinstance(data.get("currentLocation"), dict) else {}
+        prev_halt = data.get("previousHalt") if isinstance(data.get("previousHalt"), dict) else {}
+        next_halt = data.get("nextHalt") if isinstance(data.get("nextHalt"), dict) else {}
 
         delay_min = max(
             0,
             _to_int(
-                data.get("overallDelayMinutes")
-                if "overallDelayMinutes" in data
-                else data.get("delayMinutes", data.get("delay", 0)),
+                data.get("delayMinutes")
+                if "delayMinutes" in data
+                else data.get("overallDelayMinutes", loc.get("delayMinutes", 0)),
                 0,
             ),
         )
 
-        loc = data.get("currentLocation") if isinstance(data.get("currentLocation"), dict) else {}
-        cur_code = str(loc.get("stationCode") or loc.get("code") or data.get("currentStationCode") or "").strip() or None
-        cur_name = str(loc.get("stationName") or loc.get("name") or "").strip() or None
-        loc_status = str(loc.get("status") or data.get("status") or "").lower()
-        seg_progress = min(1.0, max(0.0, _to_float(loc.get("segmentProgress"), 0.0)))
-        speed_kmph = round(max(0.0, _to_float(loc.get("speedKmh") or loc.get("speedKmph") or data.get("speedKmh"), 0.0)), 1)
+        cur_code = str(loc.get("stationCode") or loc.get("code") or prev_halt.get("stationCode") or "").strip() or None
+        cur_name = str(loc.get("stationName") or loc.get("name") or prev_halt.get("stationName") or cur_code or "").strip() or None
+        loc_status = str(loc.get("status") or "").lower()
+        top_status = str(data.get("status") or "").lower()
+        speed_kmph = round(max(0.0, _to_float(loc.get("speedKmh") or loc.get("speedKmph") or train_info.get("avgSpeed"), 0.0)), 1)
 
         exceptions = data.get("exceptions") if isinstance(data.get("exceptions"), list) else []
         exc_blob = " ".join(str(e).lower() for e in exceptions)
 
-        if "cancel" in exc_blob or "cancel" in loc_status:
+        if "cancel" in exc_blob or "cancel" in top_status:
             run_state = TrainRunState.CANCELLED
-        elif "not_started" in loc_status or "not started" in loc_status or "scheduled" in loc_status or "yet" in loc_status:
+        elif any(k in top_status for k in ("not_started", "not started", "scheduled", "yet")):
             run_state = TrainRunState.NOT_STARTED
-        elif "completed" in loc_status or "terminated" in loc_status or "reached destination" in loc_status:
+        elif any(k in top_status for k in ("completed", "arrived", "terminated")):
             run_state = TrainRunState.ARRIVED
         else:
             run_state = TrainRunState.IN_TRANSIT
@@ -269,38 +296,56 @@ class RailRadarProvider(LiveRailProvider):
             or []
         )
 
-        stops: list[StationStop] = []
-        passed_current = False
-        cur_idx: int | None = None
-
+        # Keep the timeline crisp: show scheduled halts (isHalt=True) plus origin & destination
+        # (Live RailRadar responses include 150-250 non-halt passing cabins!).
+        filtered_raw: list[dict[str, Any]] = []
         if isinstance(raw_stops, list) and raw_stops:
-            for idx, st in enumerate(raw_stops):
-                if not isinstance(st, dict):
-                    continue
+            has_halt_flags = any(isinstance(s, dict) and "isHalt" in s for s in raw_stops)
+            if has_halt_flags:
+                last_idx = len(raw_stops) - 1
+                for idx, st in enumerate(raw_stops):
+                    if not isinstance(st, dict):
+                        continue
+                    if idx == 0 or idx == last_idx or st.get("isHalt"):
+                        filtered_raw.append(st)
+            else:
+                filtered_raw = [s for s in raw_stops if isinstance(s, dict)]
+
+        stops: list[StationStop] = []
+        next_halt_code = str(next_halt.get("stationCode") or "").strip() or None
+        prev_halt_code = str(prev_halt.get("stationCode") or "").strip() or None
+
+        if filtered_raw:
+            for idx, st in enumerate(filtered_raw):
                 code = str(st.get("stationCode") or st.get("code") or f"ST{idx}").strip()
                 name = str(st.get("stationName") or st.get("name") or code).strip()
                 dist = _to_float(st.get("distance") if "distance" in st else st.get("distanceKm"), 0.0)
+                st_raw_status = str(st.get("status") or "").lower()
+
+                if "depart" in st_raw_status:
+                    st_status = StationStatus.DEPARTED
+                elif "arriv" in st_raw_status or "halt" in st_raw_status or "at_station" in st_raw_status:
+                    st_status = StationStatus.AT_STATION
+                elif "upcoming" in st_raw_status:
+                    st_status = StationStatus.UPCOMING
+                elif run_state == TrainRunState.ARRIVED:
+                    st_status = StationStatus.DEPARTED
+                elif cur_code and code == cur_code:
+                    st_status = StationStatus.AT_STATION if ("arriv" in loc_status or "halt" in loc_status) else StationStatus.DEPARTED
+                else:
+                    st_status = StationStatus.UPCOMING
+
                 st_delay = max(
                     0,
                     _to_int(
-                        st.get("delayMinutes")
-                        if "delayMinutes" in st
-                        else st.get("arrivalDelayMinutes", st.get("delay", delay_min)),
+                        st.get("delayArrival")
+                        if st.get("delayArrival") is not None
+                        else st.get("delayDeparture")
+                        if st.get("delayDeparture") is not None
+                        else st.get("delayMinutes", delay_min),
                         delay_min,
                     ),
                 )
-                is_cur = bool(cur_code and code == cur_code)
-                if is_cur:
-                    cur_idx = len(stops)
-                    cur_name = cur_name or name
-                    st_status = StationStatus.AT_STATION if ("arriv" in loc_status or "halt" in loc_status) else StationStatus.DEPARTED
-                    passed_current = True
-                elif cur_code and not passed_current:
-                    st_status = StationStatus.DEPARTED
-                elif run_state == TrainRunState.ARRIVED:
-                    st_status = StationStatus.DEPARTED
-                else:
-                    st_status = StationStatus.UPCOMING
 
                 stops.append(
                     StationStop(
@@ -309,33 +354,23 @@ class RailRadarProvider(LiveRailProvider):
                         station_name=name,
                         state=str(st.get("state") or ""),
                         distance_km=dist,
-                        day=max(1, _to_int(st.get("day"), 1)),
+                        day=max(1, _to_int(st.get("arrivalDay") or st.get("departureDay") or st.get("day"), 1)),
                         scheduled_arrival=_format_time(st.get("scheduledArrival") or st.get("arrivalTime") or st.get("arrival")),
                         scheduled_departure=_format_time(st.get("scheduledDeparture") or st.get("departureTime") or st.get("departure")),
                         expected_arrival=_format_time(
-                            st.get("expectedArrival") or st.get("actualArrival") or st.get("eta") or st.get("scheduledArrival") or st.get("arrival")
+                            st.get("actualArrival") or st.get("expectedArrival") or st.get("eta") or st.get("scheduledArrival") or st.get("arrival")
                         ),
                         expected_departure=_format_time(
-                            st.get("expectedDeparture") or st.get("actualDeparture") or st.get("etd") or st.get("scheduledDeparture") or st.get("departure")
+                            st.get("actualDeparture") or st.get("expectedDeparture") or st.get("etd") or st.get("scheduledDeparture") or st.get("departure")
                         ),
-                        halt_minutes=max(0, _to_int(st.get("haltMinutes") or st.get("halt"), 0)),
-                        delay_minutes=st_delay if st_status != StationStatus.DEPARTED or is_cur else st_delay,
+                        halt_minutes=_compute_halt_minutes(st),
+                        delay_minutes=st_delay,
                         platform=str(st.get("platform")).strip() if st.get("platform") else None,
                         status=st_status,
                     )
                 )
         elif catalog_meta:
             for idx, st in enumerate(catalog_meta.stops):
-                is_cur = bool(cur_code and st.station_code == cur_code)
-                if is_cur:
-                    cur_idx = len(stops)
-                    cur_name = cur_name or st.station_name
-                    st_status = StationStatus.AT_STATION if ("arriv" in loc_status or "halt" in loc_status) else StationStatus.DEPARTED
-                    passed_current = True
-                elif cur_code and not passed_current:
-                    st_status = StationStatus.DEPARTED
-                else:
-                    st_status = StationStatus.UPCOMING
                 stops.append(
                     StationStop(
                         sequence=idx + 1,
@@ -349,58 +384,58 @@ class RailRadarProvider(LiveRailProvider):
                         expected_arrival=st.arrival,
                         expected_departure=st.departure,
                         halt_minutes=st.halt_minutes,
-                        delay_minutes=delay_min if not passed_current or is_cur else 0,
+                        delay_minutes=delay_min,
                         platform=st.platform,
-                        status=st_status,
+                        status=StationStatus.UPCOMING,
                     )
                 )
 
-        # Next stop & interpolated distance covered from segmentProgress
         next_stop: StationStop | None = None
-        if cur_idx is not None and cur_idx + 1 < len(stops):
-            next_stop = stops[cur_idx + 1]
-        elif not cur_idx:
+        if next_halt_code:
+            next_stop = next((s for s in stops if s.station_code == next_halt_code), None)
+        if next_stop is None:
             next_stop = next((s for s in stops if s.status == StationStatus.UPCOMING), None)
 
-        total_dist = stops[-1].distance_km if stops else (catalog_meta.total_distance_km if catalog_meta else 0.0)
+        src_obj = train_info.get("source") if isinstance(train_info.get("source"), dict) else {}
+        dst_obj = train_info.get("destination") if isinstance(train_info.get("destination"), dict) else {}
+        total_dist = _to_float(
+            train_info.get("distance"),
+            stops[-1].distance_km if stops else (catalog_meta.total_distance_km if catalog_meta else 0.0),
+        )
+
         if run_state == TrainRunState.ARRIVED:
             covered_dist = total_dist
-        elif cur_idx is not None:
-            base_km = stops[cur_idx].distance_km
-            if next_stop and next_stop.distance_km > base_km:
-                covered_dist = round(base_km + (next_stop.distance_km - base_km) * seg_progress, 1)
-            else:
-                covered_dist = base_km
+        elif loc.get("distanceFromOriginKm") is not None:
+            covered_dist = round(min(total_dist, max(0.0, _to_float(loc.get("distanceFromOriginKm"), 0.0))), 1)
+        elif prev_halt.get("distance") is not None:
+            covered_dist = round(_to_float(prev_halt.get("distance"), 0.0), 1)
         else:
             covered_dist = 0.0
 
         progress_pct = round(min(100.0, max(0.0, (covered_dist / max(1.0, total_dist)) * 100.0)), 1) if total_dist > 0 else 0.0
 
-        source_code = stops[0].station_code if stops else (catalog_meta.stops[0].station_code if catalog_meta else (cur_code or ""))
-        source_name = stops[0].station_name if stops else (catalog_meta.stops[0].station_name if catalog_meta else (cur_name or ""))
-        dest_code = stops[-1].station_code if stops else (catalog_meta.stops[-1].station_code if catalog_meta else "")
-        dest_name = stops[-1].station_name if stops else (catalog_meta.stops[-1].station_name if catalog_meta else "")
+        source_code = str(src_obj.get("code") or (stops[0].station_code if stops else (cur_code or "")))
+        source_name = str(src_obj.get("name") or (stops[0].station_name if stops else (cur_name or "")))
+        dest_code = str(dst_obj.get("code") or (stops[-1].station_code if stops else ""))
+        dest_name = str(dst_obj.get("name") or (stops[-1].station_name if stops else ""))
 
         parts = []
-        if cur_name or cur_code:
-            action = loc_status.replace("_", " ").capitalize() if loc_status else "Last reported at"
-            parts.append(f"{action} {cur_name or cur_code} ({cur_code or ''}).".replace(" ()", ""))
+        if cur_name and cur_code:
+            action = loc_status.replace("_", " ").capitalize() if loc_status else "Last seen near"
+            pass_tag = " (passing through)" if loc.get("isHalt") is False else ""
+            parts.append(f"{action} {cur_name} ({cur_code}){pass_tag}.")
+        if prev_halt_code and next_halt_code and cur_code not in {prev_halt_code, next_halt_code}:
+            parts.append(f"Between {prev_halt.get('stationName') or prev_halt_code} and {next_halt.get('stationName') or next_halt_code}.")
         if next_stop:
             eta_txt = f" ETA {next_stop.expected_arrival} IST" if next_stop.expected_arrival else ""
-            parts.append(f"Next: {next_stop.station_name} ({next_stop.station_code}){eta_txt}.")
+            pf_txt = f", PF {next_stop.platform}" if next_stop.platform else ""
+            parts.append(f"Next halt: {next_stop.station_name} ({next_stop.station_code}){eta_txt}{pf_txt}.")
         if exceptions:
             parts.append(f"Notice: {len(exceptions)} service exception(s) reported.")
         status_message = " ".join(parts) or "Live running status fetched from RailRadar."
 
-        source_detail = str(meta.get("source") or "live").strip()
-        updated_at = str(data.get("lastUpdatedAt") or "")
-        if updated_at:
-            try:
-                updated_ist = datetime.fromisoformat(updated_at.replace("Z", "+00:00")).astimezone(IST).strftime("%Y-%m-%d %H:%M:%S IST")
-            except ValueError:
-                updated_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S IST")
-        else:
-            updated_ist = datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S IST")
+        tracking_mode = str(data.get("trackingMode") or meta.get("source") or "live").strip()
+        updated_dt = _parse_iso_dt(data.get("lastUpdatedAt")) or datetime.now(IST)
 
         return TrainLiveStatus(
             train_number=train_number,
@@ -416,7 +451,7 @@ class RailRadarProvider(LiveRailProvider):
             current_delay_minutes=delay_min,
             average_speed_kmph=speed_kmph,
             current_station_code=cur_code,
-            current_station_name=cur_name or cur_code,
+            current_station_name=cur_name,
             next_station_code=next_stop.station_code if next_stop else None,
             next_station_name=next_stop.station_name if next_stop else None,
             next_station_eta=next_stop.expected_arrival if next_stop else None,
@@ -425,8 +460,8 @@ class RailRadarProvider(LiveRailProvider):
             distance_covered_km=covered_dist,
             total_distance_km=total_dist,
             progress_pct=progress_pct,
-            last_updated_ist=updated_ist,
-            data_source=f"railradar:{source_detail}",
+            last_updated_ist=updated_dt.strftime("%Y-%m-%d %H:%M:%S IST"),
+            data_source=f"railradar:{tracking_mode}",
             is_demo=False,
             stops=stops,
         )
