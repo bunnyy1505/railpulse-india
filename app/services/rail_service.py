@@ -14,6 +14,7 @@ from app.config import Settings
 from app.models import TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import LiveRailProvider, ProviderError
 from app.providers.demo import DemoRailProvider
+from app.providers.railradar import RailRadarProvider
 from app.providers.railway_engine import RailwayEngineProvider
 from app.providers.rapidapi import RapidApiIRCTCProvider
 from app.services.cache import TTLCache
@@ -38,6 +39,13 @@ class RailService:
         self.coalesced_requests = 0
 
     def _build_primary_provider(self, settings: Settings) -> LiveRailProvider:
+        if settings.active_provider_name == "railradar" and settings.railradar_api_key:
+            return RailRadarProvider(
+                api_key=settings.railradar_api_key,
+                base_url=settings.railradar_base_url,
+                timeout=settings.railradar_timeout_seconds,
+                route_cache_ttl_seconds=settings.route_cache_ttl_seconds,
+            )
         if settings.active_provider_name == "railway_engine" and settings.railway_engine_api_key:
             return RailwayEngineProvider(
                 api_key=settings.railway_engine_api_key,
@@ -64,7 +72,7 @@ class RailService:
         base = self.cache.stats()
         route_entries = 0
         route_hits = 0
-        if isinstance(self.primary_provider, RailwayEngineProvider):
+        if isinstance(self.primary_provider, (RailRadarProvider, RailwayEngineProvider)):
             route_entries = self.primary_provider.route_cache.size()
             route_hits = self.primary_provider.route_cache.hits
         saved = base["hits"] + base["stale_hits"] + self.coalesced_requests + route_hits
