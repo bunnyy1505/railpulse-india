@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 
 from app.config import IST
+from app.data.station_coords import get_station_coords
 from app.data.trains_catalog import TRAIN_BY_NUMBER, search_catalog
 from app.models import StationStatus, StationStop, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import LiveRailProvider, ProviderError, TrainNotFoundError, classify_delay
@@ -347,6 +348,11 @@ class RailRadarProvider(LiveRailProvider):
                     ),
                 )
 
+                lat = _to_float(st.get("lat") or st.get("latitude"), 0.0) or None
+                lng = _to_float(st.get("lng") or st.get("lon") or st.get("longitude"), 0.0) or None
+                if lat is None or lng is None:
+                    lat, lng = get_station_coords(code)
+
                 stops.append(
                     StationStop(
                         sequence=idx + 1,
@@ -367,6 +373,8 @@ class RailRadarProvider(LiveRailProvider):
                         delay_minutes=st_delay,
                         platform=str(st.get("platform")).strip() if st.get("platform") else None,
                         status=st_status,
+                        latitude=lat,
+                        longitude=lng,
                     )
                 )
         elif catalog_meta:

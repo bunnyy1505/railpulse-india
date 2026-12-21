@@ -6,6 +6,7 @@ import hashlib
 from datetime import date, datetime, timedelta
 
 from app.config import IST
+from app.data.station_coords import get_station_coords
 from app.data.trains_catalog import CATALOG_TRAINS, TRAIN_BY_NUMBER, CatalogStop, CatalogTrain, search_catalog
 from app.models import StationStatus, StationStop, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import LiveRailProvider, TrainNotFoundError, classify_delay
@@ -296,6 +297,11 @@ class DemoRailProvider(LiveRailProvider):
                     )
 
         progress_pct = round(min(100.0, max(0.0, (distance_covered / max(1.0, train.total_distance_km)) * 100.0)), 1)
+
+        for stop in stops_out:
+            lat, lng = get_station_coords(stop.station_code)
+            stop.latitude = lat
+            stop.longitude = lng
 
         return TrainLiveStatus(
             train_number=train.train_number,

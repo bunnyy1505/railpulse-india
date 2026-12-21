@@ -316,8 +316,179 @@
     $("metric-date").textContent = data.journey_date;
     $("metric-updated").textContent = data.last_updated_ist;
 
+    renderCorridorMap(data);
     renderTimeline(data);
     renderForecast(data.prediction);
+  }
+
+  function renderCorridorMap(data) {
+    const card = $("map-card");
+    const host = $("corridor-map");
+    if (!card || !host) return;
+    const pts = (data.stops || []).filter((s) => typeof s.latitude === "number" && typeof s.longitude === "number");
+    if (pts.length < 2) {
+      card.classList.add("hidden");
+      return;
+    }
+    card.classList.remove("hidden");
+    $("map-route-pill").textContent = `${pts.length} halts mapped`;
+    host.replaceChildren();
+
+    const ns = "http://www.w3.org/2000/svg";
+    const W = 720;
+    const H = 250;
+    const padX = 56;
+    const padY = 38;
+
+    const lats = pts.map((p) => p.latitude);
+    const lngs = pts.map((p) => p.longitude);
+    const minLat = Math.min(...lats);
+    const maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs);
+    const maxLng = Math.max(...lngs);
+    const spanLat = Math.max(1.2, maxLat - minLat);
+    const spanLng = Math.max(1.6, maxLng - minLng);
+
+    // Maintain natural aspect ratio inside the SVG viewport
+    const scale = Math.min((W - padX * 2) / spanLng, (H - padY * 2) / spanLat);
+    const drawW = spanLng * scale;
+    const drawH = spanLat * scale;
+    const offsetX = (W - drawW) / 2;
+    const offsetY = (H - drawH) / 2;
+
+    const proj = (lat, lng) => [
+      offsetX + (lng - minLng) * scale,
+      offsetY + (maxLat - lat) * scale,
+    ];
+
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("width", "100%");
+    svg.setAttribute("height", "240");
+
+    // Subtle radar grid rings
+    for (const [cx, cy, r] of [[W * 0.5, H * 0.5, 110], [W * 0.5, H * 0.5, 190]]) {
+      const ring = document.createElementNS(ns, "circle");
+      ring.setAttribute("cx", cx);
+      ring.setAttribute("cy", cy);
+      ring.setAttribute("r", r);
+      ring.setAttribute("fill", "none");
+      ring.setAttribute("stroke", "rgba(100,116,139,0.12)");
+      ring.setAttribute("stroke-dasharray", "4 6");
+      svg.appendChild(ring);
+    }
+
+    const coords = pts.map((p) => proj(p.latitude, p.longitude));
+    const fullPathD = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+
+    // Shadow under track
+    const shadow = document.createElementNS(ns, "path");
+    shadow.setAttribute("d", fullPathD);
+    shadow.setAttribute("fill", "none");
+    shadow.setAttribute("stroke", "rgba(15,23,42,0.16)");
+    shadow.setAttribute("stroke-width", "10");
+    shadow.setAttribute("stroke-linecap", "round");
+    shadow.setAttribute("stroke-linejoin", "round");
+    shadow.setAttribute("transform", "translate(0, 4)");
+    svg.appendChild(shadow);
+
+    // Base upcoming route rail
+    const baseLine = document.createElementNS(ns, "path");
+    baseLine.setAttribute("d", fullPathD);
+    baseLine.setAttribute("fill", "none");
+    baseLine.setAttribute("stroke", "rgba(100,116,139,0.42)");
+    baseLine.setAttribute("stroke-width", "6");
+    baseLine.setAttribute("stroke-linecap", "round");
+    baseLine.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(baseLine);
+
+    // Completed portion computed from progress_pct
+    const totalDist = Math.max(1, data.total_distance_km || pts[pts.length - 1].distance_km || 1);
+    const coveredDist = Math.min(totalDist, Math.max(0, data.distance_covered_km || (totalDist * (data.progress_pct || 0)) / 100));
+    const completedCoords = [coords[0]];
+    let trainXY = coords[0];
+
+    for (let i = 1; i < pts.length; i++) {
+      const prevD = pts[i - 1].distance_km || 0;
+      const curD = pts[i].distance_km || prevD;
+      if (coveredDist >= curD) {
+        completedCoords.push(coords[i]);
+        trainXY = coords[i];
+      } else if (coveredDist > prevD && curD > prevD) {
+        const frac = (coveredDist - prevD) / (curD - prevD);
+        const ix = coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * frac;
+        const iy = coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * frac;
+        completedCoords.push([ix, iy]);
+        trainXY = [ix, iy];
+        break;
+      } else {
+        break;
+      }
+    }
+
+    if (completedCoords.length >= 2) {
+      const donePath = document.createElementNS(ns, "path");
+      donePath.setAttribute("d", completedCoords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" "));
+      donePath.setAttribute("fill", "none");
+      donePath.setAttribute("stroke", "#0d9488");
+      donePath.setAttribute("stroke-width", "6");
+      donePath.setAttribute("stroke-linecap", "round");
+      donePath.setAttribute("stroke-linejoin", "round");
+      svg.appendChild(donePath);
+    }
+
+    // Station nodes + labels
+    pts.forEach((p, idx) => {
+      const [x, y] = coords[idx];
+      const isEnd = idx === 0 || idx === pts.length - 1;
+      const dot = document.createElementNS(ns, "circle");
+      dot.setAttribute("cx", x);
+      dot.setAttribute("cy", y);
+      dot.setAttribute("r", isEnd ? "6.5" : "4.5");
+      dot.setAttribute("fill", p.status === "DEPARTED" ? "#0d9488" : p.status === "AT_STATION" ? "#ea580c" : "#fff");
+      dot.setAttribute("stroke", p.status === "UPCOMING" ? "#64748b" : "#0f172a");
+      dot.setAttribute("stroke-width", "2");
+      const title = document.createElementNS(ns, "title");
+      title.textContent = `${p.station_name} (${p.station_code}) · ${p.distance_km} km · ETA ${p.expected_arrival || p.expected_departure || "--"}`;
+      dot.appendChild(title);
+      svg.appendChild(dot);
+
+      const showLbl = isEnd || pts.length <= 9 || idx % 2 === 0;
+      if (showLbl) {
+        const lbl = document.createElementNS(ns, "text");
+        lbl.setAttribute("x", x);
+        lbl.setAttribute("y", y - 12);
+        lbl.setAttribute("text-anchor", "middle");
+        lbl.setAttribute("fill", isEnd ? "var(--text)" : "var(--muted)");
+        lbl.setAttribute("font-size", isEnd ? "11.5" : "9.5");
+        lbl.setAttribute("font-weight", isEnd ? "800" : "700");
+        lbl.setAttribute("font-family", "ui-monospace, Menlo, monospace");
+        lbl.textContent = p.station_code;
+        svg.appendChild(lbl);
+      }
+    });
+
+    // Pulsing live train beacon at interpolated geo-position
+    const halo = document.createElementNS(ns, "circle");
+    halo.setAttribute("cx", trainXY[0]);
+    halo.setAttribute("cy", trainXY[1]);
+    halo.setAttribute("r", "15");
+    halo.setAttribute("fill", "rgba(234,88,12,0.25)");
+    svg.appendChild(halo);
+
+    const trainPin = document.createElementNS(ns, "circle");
+    trainPin.setAttribute("cx", trainXY[0]);
+    trainPin.setAttribute("cy", trainXY[1]);
+    trainPin.setAttribute("r", "8.5");
+    trainPin.setAttribute("fill", "#ea580c");
+    trainPin.setAttribute("stroke", "#ffffff");
+    trainPin.setAttribute("stroke-width", "3");
+    const pinTitle = document.createElementNS(ns, "title");
+    pinTitle.textContent = `Live position: ${data.progress_pct}% (${data.distance_covered_km} km)`;
+    trainPin.appendChild(pinTitle);
+    svg.appendChild(trainPin);
+
+    host.appendChild(svg);
   }
 
   function renderTimeline(data) {

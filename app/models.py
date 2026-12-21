@@ -45,6 +45,8 @@ class StationStop(BaseModel):
     platform: str | None = None
     status: StationStatus = StationStatus.UPCOMING
     predicted_delay_minutes: int | None = None
+    latitude: float | None = None
+    longitude: float | None = None
 
 
 class StationForecastPoint(BaseModel):
@@ -93,6 +95,7 @@ class TrainLiveStatus(BaseModel):
     distance_covered_km: float = 0.0
     total_distance_km: float = 0.0
     progress_pct: float = 0.0
+    coach_position: str | None = None
     last_updated_ist: str
     data_source: str
     is_demo: bool = False
