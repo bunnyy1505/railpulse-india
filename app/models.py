@@ -126,9 +126,16 @@ class SearchResponse(BaseModel):
     results: list[TrainSummary]
 
 
+class AskHistoryTurn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=600)
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=2, max_length=400)
     journey_date: str | None = None
+    train_number: str | None = Field(default=None, description="Active train context for follow-up questions")
+    history: list[AskHistoryTurn] = Field(default_factory=list, description="Recent conversation turns")
 
 
 class AskResponse(BaseModel):
@@ -140,6 +147,7 @@ class AskResponse(BaseModel):
     matched_station_code: str | None = None
     live_status: TrainLiveStatus | None = None
     suggestions: list[TrainSummary] = Field(default_factory=list)
+    follow_ups: list[str] = Field(default_factory=list)
 
 
 class HealthResponse(BaseModel):

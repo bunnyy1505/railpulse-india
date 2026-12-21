@@ -1,4 +1,4 @@
-"""Natural-language train status query router with optional Gemini / OpenAI grounded synthesis."""
+"""Natural-language train status query router with multi-turn follow-ups & optional Gemini/OpenAI synthesis."""
 
 from __future__ import annotations
 
@@ -9,19 +9,26 @@ import httpx
 
 from app.config import Settings
 from app.data.trains_catalog import TRAIN_BY_NUMBER, search_catalog
-from app.models import AskResponse, TrainLiveStatus, TrainRunState
+from app.models import AskHistoryTurn, AskResponse, TrainLiveStatus, TrainRunState
 from app.providers.base import ProviderError
 from app.services.rail_service import RailService
 
 
 TRAIN_NUMBER_RE = re.compile(r"\b(\d{5})\b")
+COACH_CODE_RE = re.compile(r"\b(ENG|LPR|SLR|VP|PC|H[1-9]|A[1-9]|B(?:1[0-9]|[1-9])|BE[1-9]|C(?:1[0-9]|[1-9])|E[1-9]|S(?:1[0-9]|[1-9]))\b", re.IGNORECASE)
 
 
 def detect_intent(question: str) -> str:
     q = question.lower()
+    if any(w in q for w in ("platform", "pf ")):
+        return "platform"
+    if any(w in q for w in ("coach", "bogie", "rake", "formation", "engine position")):
+        return "coach"
+    if any(w in q for w in ("speed", "how fast", "km/h", "kmph")):
+        return "speed"
     if any(w in q for w in ("reach", "eta", "arrive", "arrival", "what time", "when will")):
         return "eta"
-    if any(w in q for w in ("late", "delay", "on time", "punctual", "forecast", "predict")):
+    if any(w in q for w in ("late", "delay", "on time", "punctual", "forecast", "predict", "catch up", "recover")):
         return "delay"
     if any(w in q for w in ("route", "stops", "schedule", "timetable", "stations", "halt")):
         return "route"
@@ -32,7 +39,6 @@ def detect_intent(question: str) -> str:
 
 def find_mentioned_station(question: str, status: TrainLiveStatus) -> str | None:
     q = question.lower()
-    # Check exact station codes (e.g., BRC, CNB) or full station name words
     for stop in status.stops:
         if re.search(rf"\b{re.escape(stop.station_code.lower())}\b", q):
             return stop.station_code
@@ -42,9 +48,56 @@ def find_mentioned_station(question: str, status: TrainLiveStatus) -> str | None
     return None
 
 
-def _build_deterministic_answer(intent: str, status: TrainLiveStatus, station_code: str | None) -> str:
+def _build_follow_ups(intent: str, status: TrainLiveStatus) -> list[str]:
+    prompts: list[str] = []
+    nxt = status.next_station_name or status.destination_name
+    if status.run_state == TrainRunState.IN_TRANSIT and nxt and intent != "eta":
+        prompts.append(f"When will it reach {nxt}?")
+    if nxt and intent != "platform":
+        prompts.append(f"Which platform at {nxt}?")
+    if intent != "delay":
+        prompts.append("Will it recover any delay?")
+    if status.coach_position and intent != "coach":
+        prompts.append("Show coach position")
+    if status.average_speed_kmph > 0 and intent != "speed":
+        prompts.append("How fast is it going?")
+    if intent != "route":
+        prompts.append("List the stops")
+    return prompts[:4]
+
+
+def _build_deterministic_answer(
+    intent: str,
+    status: TrainLiveStatus,
+    station_code: str | None,
+    question: str = "",
+) -> str:
     pred = status.prediction
     target_stop = next((s for s in status.stops if s.station_code == station_code), None) if station_code else None
+
+    if intent == "platform":
+        stop = target_stop or next((s for s in status.stops if s.station_code == status.next_station_code), None)
+        if stop:
+            pf = stop.platform or "TBD"
+            return f"For {status.train_number} {status.train_name}, expected platform at {stop.station_name} ({stop.station_code}) is **PF {pf}**."
+        return f"Platform info isn't available yet for {status.train_number} {status.train_name}."
+
+    if intent == "coach":
+        if not status.coach_position:
+            return f"Coach composition isn't available right now for {status.train_number} {status.train_name}."
+        coaches = [c.strip().upper() for c in status.coach_position.split("-") if c.strip()]
+        cm = COACH_CODE_RE.search(question)
+        if cm:
+            wanted = cm.group(1).upper()
+            if wanted in coaches:
+                pos = coaches.index(wanted) + 1
+                return f"Coach {wanted} on {status.train_number} is at position #{pos} out of {len(coaches)} from the engine ({status.coach_position})."
+        return f"{status.train_number} has {len(coaches)} coaches from engine end: {status.coach_position}."
+
+    if intent == "speed":
+        if status.average_speed_kmph > 0:
+            return f"{status.train_number} {status.train_name} is currently moving at roughly {status.average_speed_kmph:.1f} km/h ({status.progress_pct:.1f}% of the journey complete)."
+        return f"Live speed isn't currently reported for {status.train_number} ({status.run_state.value.replace('_', ' ').lower()})."
 
     if status.run_state == TrainRunState.NOT_STARTED:
         base = f"{status.train_number} {status.train_name} has not started yet. {status.status_message}"
@@ -95,7 +148,6 @@ def _build_deterministic_answer(intent: str, status: TrainLiveStatus, station_co
             f"Currently {status.progress_pct:.0f}% complete near {status.current_station_name or status.source_name}."
         )
 
-    # Default: status
     next_part = (
         f" Next stop: {status.next_station_name} ({status.next_station_code}) ETA {status.next_station_eta} IST."
         if status.next_station_name and status.next_station_eta
@@ -109,24 +161,61 @@ def _build_deterministic_answer(intent: str, status: TrainLiveStatus, station_co
     return f"{status.train_number} {status.train_name}: {status.status_message} {delay_part}{next_part}"
 
 
+def _extract_context_train(
+    question: str,
+    explicit_train: str | None,
+    history: list[AskHistoryTurn],
+) -> str | None:
+    m = TRAIN_NUMBER_RE.search(question)
+    if m:
+        return m.group(1)
+    if explicit_train and re.fullmatch(r"\d{5}", explicit_train.strip()):
+        return explicit_train.strip()
+    for turn in reversed(history):
+        hm = TRAIN_NUMBER_RE.search(turn.content)
+        if hm:
+            return hm.group(1)
+    return None
+
+
 class NaturalLanguageQueryService:
     def __init__(self, rail_service: RailService, settings: Settings) -> None:
         self.rail_service = rail_service
         self.settings = settings
 
-    async def answer(self, question: str, journey_date: str | None = None) -> AskResponse:
+    async def answer(
+        self,
+        question: str,
+        journey_date: str | None = None,
+        train_number: str | None = None,
+        history: list[AskHistoryTurn] | None = None,
+    ) -> AskResponse:
         cleaned = question.strip()
+        turns = (history or [])[-6:]
         intent = detect_intent(cleaned)
 
-        num_match = TRAIN_NUMBER_RE.search(cleaned)
-        matched_number: str | None = num_match.group(1) if num_match else None
         suggestions = await self.rail_service.search_trains(cleaned, limit=5)
+        # Prefer explicit 5-digit match -> train name match in question -> active/history context.
+        matched_number: str | None = None
+        num_match = TRAIN_NUMBER_RE.search(cleaned)
+        if num_match:
+            matched_number = num_match.group(1)
+        elif not re.search(r"\b(it|its|this train|that train)\b", cleaned.lower()):
+            catalog_hits = search_catalog(cleaned, limit=1)
+            if catalog_hits and any(
+                tok in catalog_hits[0].train_name.lower() or tok in " ".join(catalog_hits[0].aliases).lower()
+                for tok in cleaned.lower().split()
+                if len(tok) >= 4 and tok not in {"from", "with", "what", "when", "where", "will", "this", "that", "time", "late", "next", "stop", "stops", "show", "coach", "fast", "speed", "platform"}
+            ):
+                matched_number = catalog_hits[0].train_number
+
+        if not matched_number:
+            matched_number = _extract_context_train(cleaned, train_number, turns)
 
         if not matched_number and suggestions:
             matched_number = suggestions[0].train_number
 
         if not matched_number:
-            catalog_fallback = search_catalog("rajdhani", limit=3)
             return AskResponse(
                 question=cleaned,
                 intent="search",
@@ -135,11 +224,8 @@ class NaturalLanguageQueryService:
                     "(like 12952 or 22436) or a train/route name such as 'Mumbai Rajdhani' or 'Vande Bharat'."
                 ),
                 answer_source="deterministic",
-                suggestions=[
-                    s for s in await self.rail_service.search_trains("", limit=4)
-                ]
-                if catalog_fallback
-                else [],
+                suggestions=await self.rail_service.search_trains("", limit=4),
+                follow_ups=["Where is 12952 right now?", "Status of Vande Bharat 22436", "Will 12301 be late?"],
             )
 
         try:
@@ -155,9 +241,10 @@ class NaturalLanguageQueryService:
             )
 
         station_code = find_mentioned_station(cleaned, live)
-        deterministic = _build_deterministic_answer(intent, live, station_code)
+        deterministic = _build_deterministic_answer(intent, live, station_code, question=cleaned)
+        follow_ups = _build_follow_ups(intent, live)
 
-        llm_answer, llm_source = await self._maybe_enhance_with_llm(cleaned, intent, live, station_code)
+        llm_answer, llm_source = await self._maybe_enhance_with_llm(cleaned, intent, live, station_code, turns)
         if llm_answer:
             return AskResponse(
                 question=cleaned,
@@ -168,6 +255,7 @@ class NaturalLanguageQueryService:
                 matched_station_code=station_code,
                 live_status=live,
                 suggestions=suggestions[:4],
+                follow_ups=follow_ups,
             )
 
         return AskResponse(
@@ -179,6 +267,7 @@ class NaturalLanguageQueryService:
             matched_station_code=station_code,
             live_status=live,
             suggestions=suggestions[:4],
+            follow_ups=follow_ups,
         )
 
     async def _maybe_enhance_with_llm(
@@ -187,6 +276,7 @@ class NaturalLanguageQueryService:
         intent: str,
         live: TrainLiveStatus,
         station_code: str | None,
+        history: list[AskHistoryTurn],
     ) -> tuple[str | None, str]:
         provider = self.settings.active_llm_name
         if provider == "none":
@@ -198,9 +288,12 @@ class NaturalLanguageQueryService:
             "run_state": live.run_state.value,
             "journey_date": live.journey_date,
             "current_delay_minutes": live.current_delay_minutes,
+            "speed_kmph": live.average_speed_kmph,
+            "coach_position": live.coach_position,
             "current_station": f"{live.current_station_name} ({live.current_station_code})",
             "next_station": f"{live.next_station_name} ({live.next_station_code})",
             "next_station_eta_ist": live.next_station_eta,
+            "next_station_platform": live.next_station_platform,
             "progress_pct": live.progress_pct,
             "status_message": live.status_message,
             "is_demo": live.is_demo,
@@ -219,13 +312,16 @@ class NaturalLanguageQueryService:
                 for s in live.stops
             ],
         }
+        history_block = "\n".join(f"{t.role.capitalize()}: {t.content}" for t in history)
         prompt = (
             "You are RailPulse India's concise railway assistant. "
-            "Answer the user's question in 2-3 clear sentences strictly using the live JSON data below. "
+            "Answer the user's question (taking prior conversation context into account for follow-ups) "
+            "in 2-3 clear sentences strictly using the live JSON data below. "
             "Do not invent facts. Mention clearly if is_demo is true that data is simulated.\n\n"
             f"Intent: {intent}\n"
-            f"User question: {question}\n"
-            f"Live data: {json.dumps(grounded_context, ensure_ascii=False)}"
+            + (f"Recent conversation:\n{history_block}\n\n" if history_block else "")
+            + f"User question: {question}\n"
+            + f"Live data: {json.dumps(grounded_context, ensure_ascii=False)}"
         )
 
         try:
@@ -267,5 +363,4 @@ class NaturalLanguageQueryService:
         return None, "deterministic"
 
 
-# Re-export catalog helper for quick CLI/test imports
 __all__ = ["NaturalLanguageQueryService", "TRAIN_BY_NUMBER", "detect_intent", "find_mentioned_station"]

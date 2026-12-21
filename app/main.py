@@ -115,7 +115,12 @@ def create_app() -> FastAPI:
 
     @app.post("/api/ask", response_model=AskResponse, tags=["AI Assistant"])
     async def ask_train_assistant(payload: AskRequest) -> AskResponse:
-        return await nl_service.answer(payload.question, journey_date=payload.journey_date)
+        return await nl_service.answer(
+            payload.question,
+            journey_date=payload.journey_date,
+            train_number=payload.train_number,
+            history=payload.history,
+        )
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(_, exc: Exception) -> JSONResponse:
