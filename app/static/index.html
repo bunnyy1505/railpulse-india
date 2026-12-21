@@ -1,141 +1,225 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RailPulse India — Live Indian Train Status &amp; AI Delay Forecast</title>
-  <meta name="description" content="Check live running status of Indian Railways trains, real-time route progress, station ETAs, and AI-powered arrival delay forecasts." />
+  <meta name="description" content="Check live running status of Indian Railways trains with a clean 3D route tracker, real-time station ETAs, platforms, and AI arrival delay forecasts." />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="ambient-scene" aria-hidden="true">
+    <div class="ambient-orb orb-a"></div>
+    <div class="ambient-orb orb-b"></div>
+    <div class="horizon-grid"></div>
+  </div>
 
+  <!-- Header -->
   <header class="topbar">
     <div class="container topbar-inner">
       <a class="brand" href="/">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="4" y="3" width="16" height="14" rx="4" />
-            <path d="M4 11h16" />
-            <circle cx="8.5" cy="14" r="1" fill="currentColor" />
-            <circle cx="15.5" cy="14" r="1" fill="currentColor" />
-            <path d="m7 21 2-4m8 4-2-4" stroke-linecap="round" />
+        <span class="brand-badge-3d" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+            <rect x="5" y="3" width="18" height="17" rx="5" fill="#fff" fill-opacity="0.96"/>
+            <rect x="8" y="6.5" width="12" height="6.5" rx="2" fill="#0f172a"/>
+            <circle cx="9.8" cy="16.2" r="1.4" fill="#ea580c"/>
+            <circle cx="18.2" cy="16.2" r="1.4" fill="#ea580c"/>
+            <path d="M8.5 23.5l2.5-3.5m8.5 3.5L17 20" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M6.5 24h15" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.7"/>
           </svg>
         </span>
         <div>
-          <div class="brand-name">RailPulse <span class="accent-text">India</span></div>
-          <div class="brand-sub">Live Status &amp; AI Delay Forecast</div>
+          <div class="brand-name">RailPulse <span class="brand-accent">India</span></div>
+          <div class="brand-sub">Live Express Tracker</div>
         </div>
       </a>
 
       <div class="topbar-actions">
-        <span id="server-clock" class="clock-pill" title="Indian Standard Time">IST --:--</span>
-        <a class="ghost-btn" href="/docs" target="_blank" rel="noopener">API Docs</a>
-        <button id="theme-toggle" class="icon-btn" type="button" title="Toggle dark/light theme" aria-label="Toggle theme">
-          <span id="theme-icon">☀</span>
+        <div class="station-clock" title="Indian Standard Time">
+          <span class="clock-dot"></span>
+          <span id="server-clock">IST --:--:--</span>
+        </div>
+        <a class="pill-btn" href="/docs" target="_blank" rel="noopener">API</a>
+        <button id="theme-toggle" class="icon-btn-3d" type="button" title="Switch Day / Night theme" aria-label="Toggle theme">
+          <span id="theme-icon">☾</span>
         </button>
       </div>
     </div>
   </header>
 
   <main class="container main-content">
-    <!-- Hero & Search -->
+    <!-- Hero + 3D Train Showcase + Search Cockpit -->
     <section class="hero">
-      <div class="hero-copy">
+      <div class="hero-top">
         <div id="feed-pill" class="feed-pill">
           <span class="dot"></span>
           <span id="feed-pill-text">Connecting to RailPulse feed…</span>
         </div>
-        <h1>Track any Indian train <span class="gradient-text">live</span> in seconds.</h1>
+        <h1>Where is your train <span class="text-gradient">right now?</span></h1>
         <p class="hero-desc">
-          Real-time station timeline, platform &amp; ETA updates, shareable links, and an ML-ready delay recovery forecast built for travelers and engineers.
+          Clean live running status, platform boards, and AI arrival forecasts — built for Indian Railways.
         </p>
       </div>
 
-      <div class="search-panel card">
-        <div class="mode-tabs" role="tablist">
+      <!-- Subtle 3D Animated Hero Track Stage (shown when no train is active or as compact rail crest) -->
+      <div id="hero-stage" class="hero-stage" aria-hidden="true">
+        <div class="scene-3d">
+          <div class="track-plane">
+            <div class="sleepers"></div>
+            <div class="rail rail-left"></div>
+            <div class="rail rail-right"></div>
+          </div>
+          <div class="hero-train-wrap">
+            <svg class="express-svg" viewBox="0 0 260 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#ffffff"/>
+                  <stop offset="68%" stop-color="#e2e8f0"/>
+                  <stop offset="100%" stop-color="#cbd5e1"/>
+                </linearGradient>
+                <linearGradient id="noseGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#f97316"/>
+                  <stop offset="100%" stop-color="#c2410c"/>
+                </linearGradient>
+                <linearGradient id="beamGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#fef08a" stop-opacity="0.72"/>
+                  <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <!-- Headlight cone -->
+              <polygon points="228,31 260,18 260,44" fill="url(#beamGrad)"/>
+              <!-- Under shadow -->
+              <ellipse cx="118" cy="48" rx="108" ry="5" fill="#0f172a" fill-opacity="0.22"/>
+              <!-- Rear coach -->
+              <rect x="6" y="12" width="70" height="31" rx="7" fill="url(#bodyGrad)" stroke="#94a3b8" stroke-width="1"/>
+              <rect x="6" y="29" width="70" height="5" fill="#0d9488"/>
+              <rect x="14" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
+              <rect x="30" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
+              <rect x="46" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
+              <rect x="62" y="18" width="8" height="7" rx="2" fill="#0f172a"/>
+              <!-- Coupler -->
+              <rect x="76" y="23" width="6" height="16" rx="1" fill="#334155"/>
+              <!-- Middle coach -->
+              <rect x="82" y="12" width="70" height="31" rx="7" fill="url(#bodyGrad)" stroke="#94a3b8" stroke-width="1"/>
+              <rect x="82" y="29" width="70" height="5" fill="#ea580c"/>
+              <rect x="90" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
+              <rect x="106" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
+              <rect x="122" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
+              <rect x="138" y="18" width="8" height="7" rx="2" fill="#0f172a"/>
+              <!-- Coupler -->
+              <rect x="152" y="23" width="6" height="16" rx="1" fill="#334155"/>
+              <!-- Streamlined Locomotive -->
+              <path d="M158 12h44c12 0 26 11 28 22 1 5-3 9-8 9h-64V12z" fill="url(#bodyGrad)" stroke="#94a3b8" stroke-width="1"/>
+              <path d="M158 29h71c0 3-3 5-7 5h-64v-5z" fill="url(#noseGrad)"/>
+              <path d="M198 15c8 1 18 7 22 12h-17c-3 0-5-2-5-5v-7z" fill="#0f172a"/>
+              <rect x="166" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
+              <rect x="182" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
+              <circle cx="226" cy="31" r="2.6" fill="#fef08a"/>
+              <!-- Wheels -->
+              <circle cx="20" cy="44" r="3.4" fill="#1e293b"/>
+              <circle cx="62" cy="44" r="3.4" fill="#1e293b"/>
+              <circle cx="96" cy="44" r="3.4" fill="#1e293b"/>
+              <circle cx="138" cy="44" r="3.4" fill="#1e293b"/>
+              <circle cx="172" cy="44" r="3.4" fill="#1e293b"/>
+              <circle cx="212" cy="44" r="3.4" fill="#1e293b"/>
+            </svg>
+          </div>
+          <div class="signal-post">
+            <span class="signal-light"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tactile 3D Search Cockpit -->
+      <div class="cockpit-card">
+        <div class="mode-switch" role="tablist">
           <button id="tab-track" class="tab-btn active" type="button" role="tab" aria-selected="true">
-            Track by Number / Name
+            Track Train
           </button>
           <button id="tab-ask" class="tab-btn" type="button" role="tab" aria-selected="false">
-            Ask AI Assistant
+            Ask AI
           </button>
         </div>
 
-        <!-- Standard search form -->
         <form id="search-form" class="search-form" autocomplete="off">
-          <div class="input-wrap grow">
+          <div class="input-well grow">
+            <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="m20 20-3.5-3.5" stroke-linecap="round"/>
+            </svg>
             <input
               id="train-input"
               type="text"
-              placeholder="Enter 5-digit number or name (e.g. 12952, Vande Bharat, Rajdhani)…"
+              placeholder="Train number or name — e.g. 12952, Rajdhani, Vande Bharat…"
               aria-label="Search train number or name"
             />
             <div id="autocomplete-list" class="autocomplete hidden" role="listbox"></div>
           </div>
-          <input id="date-input" class="date-input" type="date" aria-label="Journey start date (optional)" title="Optional journey start date" />
-          <button class="primary-btn" type="submit">Check Status</button>
+          <input id="date-input" class="date-well" type="date" aria-label="Journey start date (optional)" title="Optional journey start date" />
+          <button class="btn-3d" type="submit">Check Live</button>
         </form>
 
-        <!-- Natural language ask form -->
         <form id="ask-form" class="search-form hidden" autocomplete="off">
-          <div class="input-wrap grow">
+          <div class="input-well grow">
+            <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" stroke-linejoin="round"/>
+            </svg>
             <input
               id="ask-input"
               type="text"
-              placeholder='Try: "Where is Vande Bharat to Varanasi?" or "Will 12952 be late?"'
+              placeholder='Ask naturally — e.g. "Will 12952 reach Vadodara on time?"'
               aria-label="Ask about a train in plain English"
             />
           </div>
-          <button class="primary-btn" type="submit">Ask RailPulse</button>
+          <button class="btn-3d" type="submit">Ask AI</button>
         </form>
 
         <div class="quick-row">
-          <span class="quick-label">Popular:</span>
+          <span class="quick-label">Quick Routes</span>
           <div id="popular-chips" class="chip-list"></div>
         </div>
       </div>
     </section>
 
-    <!-- AI Answer Card -->
-    <section id="ai-answer-card" class="ai-answer card hidden" aria-live="polite">
-      <div class="ai-answer-header">
-        <span class="ai-badge">AI Assistant</span>
+    <!-- AI Assistant Response Card -->
+    <section id="ai-answer-card" class="ai-card hidden" aria-live="polite">
+      <div class="ai-card-head">
+        <span class="ai-chip">AI Assistant</span>
         <span id="ai-answer-meta" class="muted-sm"></span>
       </div>
-      <p id="ai-answer-text" class="ai-answer-text"></p>
+      <p id="ai-answer-text" class="ai-card-text"></p>
     </section>
 
-    <!-- Error / Notice Banner -->
+    <!-- Error / Notice Banners -->
     <div id="error-banner" class="banner banner-error hidden" role="alert"></div>
     <div id="notice-banner" class="banner banner-warn hidden"></div>
 
     <!-- Loading Skeleton -->
-    <section id="loading-state" class="card loading-card hidden">
-      <div class="spinner"></div>
-      <span>Fetching live train telemetry and computing delay forecast…</span>
+    <section id="loading-state" class="loading-card hidden">
+      <div class="rail-loader" aria-hidden="true"><span></span><span></span><span></span></div>
+      <span>Locating train telemetry &amp; computing delay forecast…</span>
     </section>
 
     <!-- Live Train Dashboard -->
     <section id="dashboard" class="dashboard hidden">
-      <!-- Status Hero Card -->
-      <article class="card status-card">
-        <div class="status-top">
-          <div>
-            <div class="train-badges">
-              <span id="train-number-badge" class="code-badge">12952</span>
-              <span id="train-type-badge" class="type-badge">Rajdhani</span>
-              <span id="source-badge" class="source-badge">DEMO</span>
+      <!-- 3D Ticket / Live Status Card -->
+      <article id="ticket-card" class="ticket-card">
+        <div class="ticket-head">
+          <div class="ticket-title-group">
+            <div class="badge-strip">
+              <span id="train-number-badge" class="plate-number">12952</span>
+              <span id="train-type-badge" class="plate-type">Rajdhani</span>
+              <span id="source-badge" class="plate-source">LIVE</span>
             </div>
             <h2 id="train-name" class="train-name">Mumbai Tejas Rajdhani Express</h2>
             <p id="train-route" class="train-route">New Delhi (NDLS) → Mumbai Central (MMCT)</p>
           </div>
 
-          <div class="status-right">
-            <div id="delay-pill" class="delay-pill on-time">ON TIME</div>
-            <div class="toolbar-mini">
-              <button id="refresh-btn" class="mini-btn" type="button" title="Refresh status (respects smart cache)">↻ Refresh</button>
-              <button id="share-btn" class="mini-btn" type="button" title="Copy shareable link">↗ Share</button>
+          <div class="ticket-controls">
+            <div id="delay-pill" class="led-status on-time">ON TIME</div>
+            <div class="mini-actions">
+              <button id="refresh-btn" class="mini-btn-3d" type="button" title="Refresh status (respects smart cache)">↻ Refresh</button>
+              <button id="share-btn" class="mini-btn-3d" type="button" title="Copy shareable link">↗ Share</button>
               <label class="toggle-chip" title="Off by default for quota-friendly on-demand tracking; enables 2-min polling">
                 <input id="auto-refresh" type="checkbox" />
                 <span>Auto 2m</span>
@@ -144,65 +228,93 @@
           </div>
         </div>
 
-        <div class="live-banner">
-          <span id="pulse-dot" class="pulse-dot"></span>
+        <!-- Perforation divider -->
+        <div class="ticket-perforation" aria-hidden="true">
+          <span class="notch notch-l"></span>
+          <span class="dash-line"></span>
+          <span class="notch notch-r"></span>
+        </div>
+
+        <!-- Live Location Message -->
+        <div class="live-strip">
+          <span id="pulse-dot" class="beacon-dot"></span>
           <span id="status-message" class="status-message"></span>
         </div>
 
-        <!-- Progress bar -->
-        <div class="progress-block">
-          <div class="progress-labels">
-            <span id="progress-origin">NDLS</span>
-            <span id="progress-center" class="muted-sm">0 km / 0 km (0%)</span>
-            <span id="progress-dest">MMCT</span>
+        <!-- 3D Interactive Route Track Deck -->
+        <div class="track-deck">
+          <div class="track-endpoints">
+            <div class="endpoint-box">
+              <span class="ep-label">ORIGIN</span>
+              <strong id="progress-origin" class="ep-code">NDLS</strong>
+            </div>
+            <div class="distance-gantry">
+              <span id="progress-center">0 km / 0 km (0%)</span>
+            </div>
+            <div class="endpoint-box end">
+              <span class="ep-label">DEST</span>
+              <strong id="progress-dest" class="ep-code">MMCT</strong>
+            </div>
           </div>
-          <div class="progress-track">
-            <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
-            <span id="train-marker" class="train-marker" style="left: 0%" title="Current position">▸</span>
+
+          <div class="rail-3d-track">
+            <div class="rail-3d-sleepers"></div>
+            <div id="progress-fill" class="rail-3d-fill" style="width: 0%"></div>
+            <div id="train-marker" class="loco-marker-3d" style="left: 0%" title="Current live position">
+              <svg viewBox="0 0 36 20" width="30" height="17" fill="none">
+                <rect x="1" y="3" width="23" height="13" rx="3.5" fill="#fff"/>
+                <path d="M20 3h5c5 0 9 4.5 9.5 9 0 2.2-1.5 4-3.5 4H20V3z" fill="#fff"/>
+                <rect x="1" y="11" width="33" height="3" rx="1" fill="#ea580c"/>
+                <rect x="4" y="6" width="5" height="3.5" rx="1" fill="#0f172a"/>
+                <rect x="11" y="6" width="5" height="3.5" rx="1" fill="#0f172a"/>
+                <path d="M23 5c3.2.4 6 2.5 7 4.6h-5.5c-.8 0-1.5-.7-1.5-1.5V5z" fill="#0f172a"/>
+                <circle cx="32.5" cy="12.5" r="1.4" fill="#fef08a"/>
+              </svg>
+            </div>
           </div>
         </div>
 
-        <!-- Key metrics -->
-        <div class="metrics-grid">
-          <div class="metric-box">
-            <div class="metric-label">Run State</div>
-            <div id="metric-state" class="metric-value">--</div>
+        <!-- Key Telemetry Tiles -->
+        <div class="telemetry-grid">
+          <div class="lcd-tile">
+            <div class="lcd-label">Run State</div>
+            <div id="metric-state" class="lcd-value">--</div>
           </div>
-          <div class="metric-box">
-            <div class="metric-label">Next Stop &amp; ETA</div>
-            <div id="metric-next" class="metric-value">--</div>
+          <div class="lcd-tile">
+            <div class="lcd-label">Next Halt &amp; ETA</div>
+            <div id="metric-next" class="lcd-value">--</div>
           </div>
-          <div class="metric-box">
-            <div class="metric-label">Avg Speed</div>
-            <div id="metric-speed" class="metric-value">--</div>
+          <div class="lcd-tile">
+            <div class="lcd-label">Live Speed</div>
+            <div id="metric-speed" class="lcd-value">--</div>
           </div>
-          <div class="metric-box">
-            <div class="metric-label">Journey Date</div>
-            <div id="metric-date" class="metric-value">--</div>
+          <div class="lcd-tile">
+            <div class="lcd-label">Journey Date</div>
+            <div id="metric-date" class="lcd-value">--</div>
           </div>
-          <div class="metric-box">
-            <div class="metric-label">Last Updated</div>
-            <div id="metric-updated" class="metric-value metric-sm">--</div>
+          <div class="lcd-tile">
+            <div class="lcd-label">Updated (IST)</div>
+            <div id="metric-updated" class="lcd-value lcd-sm">--</div>
           </div>
         </div>
       </article>
 
-      <!-- Two-column detail grid -->
+      <!-- Two-Column Detail View -->
       <div class="detail-grid">
-        <!-- Station-by-Station Timeline -->
-        <article class="card timeline-card">
+        <!-- Route Timeline -->
+        <article class="surface-3d timeline-card">
           <div class="card-header">
             <div>
-              <h3>Live Route Timeline</h3>
-              <p class="muted-sm">Scheduled vs. expected IST timings, platform &amp; delay</p>
+              <h3>Route Stops</h3>
+              <p class="muted-sm">Scheduled vs. expected IST timings, platform &amp; halt</p>
             </div>
-            <button id="jump-current-btn" class="mini-btn" type="button">Jump to Train</button>
+            <button id="jump-current-btn" class="mini-btn-3d" type="button">Locate Train</button>
           </div>
           <div id="timeline-list" class="timeline-list"></div>
         </article>
 
-        <!-- AI Delay Forecast Card -->
-        <aside class="card forecast-card">
+        <!-- AI Delay Forecast -->
+        <aside class="surface-3d forecast-card">
           <div class="card-header">
             <div>
               <h3>AI Delay Forecast</h3>
@@ -212,36 +324,36 @@
           </div>
 
           <div class="forecast-kpis">
-            <div class="kpi-tile">
-              <div class="metric-label">Current Delay</div>
+            <div class="kpi-well">
+              <div class="lcd-label">Now</div>
               <div id="pred-current" class="kpi-value">--</div>
             </div>
-            <div class="kpi-tile accent-tile">
-              <div class="metric-label">Projected Final</div>
+            <div class="kpi-well kpi-highlight">
+              <div class="lcd-label">Final ETA</div>
               <div id="pred-final" class="kpi-value">--</div>
             </div>
-            <div class="kpi-tile">
-              <div class="metric-label">Expected Shift</div>
+            <div class="kpi-well">
+              <div class="lcd-label">Shift</div>
               <div id="pred-delta" class="kpi-value">--</div>
             </div>
-            <div class="kpi-tile">
-              <div class="metric-label">Confidence</div>
+            <div class="kpi-well">
+              <div class="lcd-label">Confidence</div>
               <div id="pred-confidence" class="kpi-value">--</div>
             </div>
           </div>
 
           <div class="band-row">
-            <span class="muted-sm">80% arrival delay band:</span>
+            <span class="muted-sm">80% delay range</span>
             <strong id="pred-band">--</strong>
           </div>
 
           <div class="chart-wrap">
-            <div class="chart-title muted-sm">Projected delay across upcoming stops (minutes)</div>
+            <div class="chart-title muted-sm">Projected delay ahead (minutes)</div>
             <div id="forecast-chart" class="forecast-chart"></div>
           </div>
 
           <div class="factors-block">
-            <div class="factors-title">Why the model predicts this</div>
+            <div class="factors-title">Forecast signals</div>
             <ul id="pred-factors" class="factors-list"></ul>
           </div>
         </aside>
@@ -252,8 +364,7 @@
   <footer class="footer">
     <div class="container footer-inner">
       <div>
-        <strong>RailPulse India</strong> · FastAPI + AI Delay Forecasting ·
-        <span id="telemetry-info">Telemetry ready</span>
+        <strong>RailPulse India</strong> · <span id="telemetry-info">On-demand cache ready</span>
       </div>
       <div class="footer-links">
         <a href="/api/health" target="_blank" rel="noopener">Health JSON</a>

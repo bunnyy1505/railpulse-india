@@ -50,7 +50,7 @@
 
   function initTheme() {
     const saved = localStorage.getItem("railpulse-theme");
-    const theme = saved === "light" ? "light" : "dark";
+    const theme = saved === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", theme);
     $("theme-icon").textContent = theme === "dark" ? "☀" : "☾";
 
@@ -59,6 +59,21 @@
       document.documentElement.setAttribute("data-theme", next);
       localStorage.setItem("railpulse-theme", next);
       $("theme-icon").textContent = next === "dark" ? "☀" : "☾";
+    });
+  }
+
+  function initCardTilt() {
+    const card = $("ticket-card");
+    if (!card || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    card.addEventListener("mousemove", (e) => {
+      if (window.innerWidth < 900) return;
+      const rect = card.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width - 0.5;
+      const y = (e.clientY - rect.top) / rect.height - 0.5;
+      card.style.transform = `perspective(1200px) rotateX(${(-y * 2.2).toFixed(2)}deg) rotateY(${(x * 2.2).toFixed(2)}deg)`;
+    });
+    card.addEventListener("mouseleave", () => {
+      card.style.transform = "";
     });
   }
 
@@ -114,9 +129,10 @@
       const wrap = $("popular-chips");
       wrap.replaceChildren();
       for (const t of data.results || []) {
-        const shortName = t.train_name.replace(" Express", "").replace("Tejas ", "");
-        const btn = el("button", "chip-btn", `${t.train_number} · ${shortName}`);
+        const routeChip = `${t.train_number} · ${t.source_code} → ${t.destination_code}`;
+        const btn = el("button", "chip-btn", routeChip);
         btn.type = "button";
+        btn.title = t.train_name;
         btn.addEventListener("click", () => {
           $("train-input").value = t.train_number;
           fetchTrainStatus(t.train_number, $("date-input").value || null, false);
@@ -252,6 +268,8 @@
 
   function renderDashboard(data) {
     $("dashboard").classList.remove("hidden");
+    const heroStage = $("hero-stage");
+    if (heroStage) heroStage.classList.add("compact");
     showNotice(data.warning || "");
 
     $("train-number-badge").textContent = data.train_number;
@@ -280,7 +298,7 @@
     $("train-route").textContent = `${data.source_name} (${data.source_code}) → ${data.destination_name} (${data.destination_code})`;
 
     const delayPill = $("delay-pill");
-    delayPill.className = `delay-pill ${severityClass(data.delay_severity)}`;
+    delayPill.className = `led-status ${severityClass(data.delay_severity)}`;
     delayPill.textContent = formatDelay(data.current_delay_minutes);
 
     $("status-message").textContent = data.status_message;
@@ -574,6 +592,7 @@
   function bootstrap() {
     initTheme();
     initEvents();
+    initCardTilt();
     updateISTClock();
     setInterval(updateISTClock, 1000);
     loadHealth();
