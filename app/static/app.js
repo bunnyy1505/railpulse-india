@@ -316,6 +316,12 @@
     $("metric-date").textContent = data.journey_date;
     $("metric-updated").textContent = data.last_updated_ist;
 
+    // Sync floating mini status bar
+    $("mini-bar-num").textContent = data.train_number;
+    $("mini-bar-delay").textContent = formatDelay(data.current_delay_minutes);
+    $("mini-bar-fill").style.width = `${data.progress_pct}%`;
+    $("mini-bar-pct").textContent = `${Math.round(data.progress_pct)}%`;
+
     renderGauges(data);
     renderCorridorMap(data);
     renderCoachStrip(data.coach_position);
@@ -900,6 +906,26 @@
       const anchor = $("current-stop-anchor");
       if (anchor) anchor.scrollIntoView({ behavior: "smooth", block: "center" });
     });
+
+    const miniTop = $("mini-bar-top");
+    if (miniTop) {
+      miniTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+    }
+
+    window.addEventListener("scroll", () => {
+      const bar = $("mini-bar");
+      const ticket = $("ticket-card");
+      if (!bar || !ticket || $("dashboard").classList.contains("hidden")) {
+        if (bar) bar.classList.add("hidden");
+        return;
+      }
+      const rect = ticket.getBoundingClientRect();
+      if (rect.bottom < 70) {
+        bar.classList.remove("hidden");
+      } else {
+        bar.classList.add("hidden");
+      }
+    }, { passive: true });
   }
 
   function bootstrap() {

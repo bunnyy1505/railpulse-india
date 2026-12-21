@@ -1605,6 +1605,62 @@ input[type="text"]::placeholder {
   gap: 0.35rem;
 }
 
+/* Floating Sticky Mini Status Bar */
+.mini-float-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.52rem 0.72rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-3d);
+  max-width: calc(100% - 1.5rem);
+}
+
+.mini-bar-delay {
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.mini-bar-track {
+  width: 82px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--well);
+  box-shadow: var(--shadow-inset);
+  overflow: hidden;
+}
+
+.mini-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--teal), var(--accent));
+}
+
+.mini-bar-pct {
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .main-content { padding: 1.25rem 0 4.5rem; }
+  .cockpit-card, .ticket-card, .surface-3d { padding: 1rem; border-radius: 18px; }
+  .ticket-perforation { margin: 1rem -1rem 0.9rem; }
+  .btn-3d { width: 100%; }
+  .mini-bar-track { width: 52px; }
+  .station-clock { display: none; }
+}
+
 /* Footer */
 .footer {
   border-top: 1px solid var(--border);

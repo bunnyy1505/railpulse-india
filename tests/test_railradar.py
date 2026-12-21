@@ -29,6 +29,7 @@ SAMPLE_LIVE_RESPONSE = {
             "destination": {"code": "MMCT", "name": "Mumbai Central"},
             "distance": 1386.5,
             "avgSpeed": 88.5,
+            "coachPosition": "ENG-LPR-A2-A1-H1-PC-B3-B2-B1-LPR",
         },
         "previousHalt": {"stationCode": "NAD", "stationName": "Nagda Jn", "distance": 691.1},
         "nextHalt": {"stationCode": "RTM", "stationName": "Ratlam Jn", "distance": 732.5},
@@ -121,6 +122,9 @@ class TestRailRadarProvider(unittest.TestCase):
         self.assertEqual(status.stops[0].status, StationStatus.DEPARTED)
         self.assertEqual(status.stops[1].halt_minutes, 3)
         self.assertEqual(status.stops[1].delay_minutes, 167)
+        self.assertEqual(status.coach_position, "ENG-LPR-A2-A1-H1-PC-B3-B2-B1-LPR")
+        self.assertIsNotNone(status.stops[0].latitude)
+        self.assertIsNotNone(status.stops[0].longitude)
         self.assertIn("Khachrod", status.status_message)
         self.assertIn("Ratlam Jn", status.status_message)
 
