@@ -754,6 +754,67 @@ input[type="text"]::placeholder {
   font-weight: 500;
 }
 
+.ai-head-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.ai-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 280px;
+  overflow-y: auto;
+  margin-top: 0.35rem;
+  padding-right: 0.25rem;
+}
+
+.chat-bubble {
+  padding: 0.6rem 0.85rem;
+  border-radius: 13px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  max-width: 92%;
+}
+
+.chat-bubble.user {
+  align-self: flex-end;
+  background: var(--accent-soft);
+  border: 1px solid rgba(234, 88, 12, 0.25);
+  font-weight: 600;
+}
+
+.chat-bubble.assistant {
+  align-self: flex-start;
+  background: var(--well);
+  box-shadow: var(--shadow-inset);
+}
+
+.ai-followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.8rem;
+}
+
+.followup-chip {
+  border: 1px solid rgba(13, 148, 136, 0.35);
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.32rem 0.74rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.followup-chip:hover {
+  background: rgba(13, 148, 136, 0.2);
+  transform: translateY(-1px);
+}
+
 /* Banners */
 .banner {
   max-width: 1140px;

@@ -6,6 +6,7 @@
     currentDate: null,
     autoRefreshTimer: null,
     searchDebounce: null,
+    chatHistory: [],
   };
 
   function el(tag, className, text) {
@@ -229,10 +230,9 @@
     }
   }
 
-  async function handleAskSubmit(e) {
-    e.preventDefault();
-    const question = $("ask-input").value.trim();
-    if (question.length < 2) return;
+  async function submitAskQuestion(question) {
+    const cleaned = (question || "").trim();
+    if (cleaned.length < 2) return;
 
     hideError();
     $("loading-state").classList.remove("hidden");
@@ -240,7 +240,11 @@
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({
+          question: cleaned,
+          train_number: state.currentTrain || null,
+          history: state.chatHistory.slice(-6),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -248,9 +252,15 @@
         return;
       }
 
+      state.chatHistory.push({ role: "user", content: cleaned });
+      state.chatHistory.push({ role: "assistant", content: data.answer });
+
       $("ai-answer-card").classList.remove("hidden");
       $("ai-answer-text").textContent = data.answer;
-      $("ai-answer-meta").textContent = `Intent: ${data.intent} · Source: ${data.answer_source}`;
+      $("ai-answer-meta").textContent = `Intent: ${data.intent} · ${data.answer_source}`;
+      renderChatThread();
+      renderFollowUps(data.follow_ups || []);
+      $("ask-input").value = "";
 
       if (data.live_status) {
         state.currentTrain = data.live_status.train_number;
@@ -264,6 +274,36 @@
     } finally {
       $("loading-state").classList.add("hidden");
     }
+  }
+
+  function renderChatThread() {
+    const thread = $("ai-thread");
+    if (!thread) return;
+    thread.replaceChildren();
+    for (const turn of state.chatHistory) {
+      thread.appendChild(el("div", `chat-bubble ${turn.role}`, turn.content));
+    }
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  function renderFollowUps(items) {
+    const wrap = $("ai-followups");
+    if (!wrap) return;
+    wrap.replaceChildren();
+    for (const promptText of items) {
+      const chip = el("button", "followup-chip", promptText);
+      chip.type = "button";
+      chip.addEventListener("click", () => {
+        $("tab-ask").click();
+        submitAskQuestion(promptText);
+      });
+      wrap.appendChild(chip);
+    }
+  }
+
+  async function handleAskSubmit(e) {
+    e.preventDefault();
+    await submitAskQuestion($("ask-input").value);
   }
 
   function renderDashboard(data) {
@@ -864,6 +904,16 @@
     });
 
     $("ask-form").addEventListener("submit", handleAskSubmit);
+
+    const clearBtn = $("ai-clear-btn");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        state.chatHistory = [];
+        $("ai-thread").replaceChildren();
+        $("ai-followups").replaceChildren();
+        $("ai-answer-card").classList.add("hidden");
+      });
+    }
 
     $("train-input").addEventListener("input", (e) => {
       clearTimeout(state.searchDebounce);
