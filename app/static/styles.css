@@ -1074,6 +1074,60 @@ input[type="text"]::placeholder {
   50% { transform: translate(-50%, -69%); }
 }
 
+/* Analog Speedometer Gauge & Progress Ring */
+.gauges-row {
+  display: flex;
+  gap: 0.85rem;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+
+.gauge-box {
+  flex: 0 0 154px;
+  background: var(--well);
+  border-radius: 15px;
+  padding: 0.65rem 0.7rem 0.6rem;
+  box-shadow: var(--shadow-inset);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.gauge-svg-host {
+  width: 112px;
+  height: 70px;
+  display: grid;
+  place-items: center;
+}
+
+.gauge-caption {
+  text-align: center;
+  line-height: 1.2;
+}
+
+.gauge-caption strong {
+  display: block;
+  font-size: 0.96rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge-caption span {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .gauge-box {
+    flex: 1 1 130px;
+  }
+}
+
 /* Telemetry LCD Tiles */
 .telemetry-grid {
   display: grid;

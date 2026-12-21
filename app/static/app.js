@@ -316,10 +316,111 @@
     $("metric-date").textContent = data.journey_date;
     $("metric-updated").textContent = data.last_updated_ist;
 
+    renderGauges(data);
     renderCorridorMap(data);
     renderCoachStrip(data.coach_position);
     renderTimeline(data);
     renderForecast(data.prediction);
+  }
+
+  function renderGauges(data) {
+    const speedHost = $("speed-gauge");
+    const ringHost = $("progress-ring");
+    if (!speedHost || !ringHost) return;
+
+    const ns = "http://www.w3.org/2000/svg";
+    const speed = Math.max(0, Math.min(160, Number(data.average_speed_kmph) || 0));
+    const speedFrac = speed / 160;
+    $("gauge-speed-val").textContent = speed > 0 ? `${speed.toFixed(1)} km/h` : "--";
+
+    // Semi-circular speedometer
+    const sSvg = document.createElementNS(ns, "svg");
+    sSvg.setAttribute("viewBox", "0 0 120 72");
+    sSvg.setAttribute("width", "112");
+    sSvg.setAttribute("height", "68");
+
+    const bgArc = document.createElementNS(ns, "path");
+    bgArc.setAttribute("d", "M 14 60 A 46 46 0 0 1 106 60");
+    bgArc.setAttribute("fill", "none");
+    bgArc.setAttribute("stroke", "rgba(100,116,139,0.28)");
+    bgArc.setAttribute("stroke-width", "10");
+    bgArc.setAttribute("stroke-linecap", "round");
+    sSvg.appendChild(bgArc);
+
+    const arcLen = Math.PI * 46;
+    const fgArc = document.createElementNS(ns, "path");
+    fgArc.setAttribute("d", "M 14 60 A 46 46 0 0 1 106 60");
+    fgArc.setAttribute("fill", "none");
+    fgArc.setAttribute("stroke", speed >= 100 ? "#ea580c" : speed >= 50 ? "#0d9488" : "#64748b");
+    fgArc.setAttribute("stroke-width", "10");
+    fgArc.setAttribute("stroke-linecap", "round");
+    fgArc.setAttribute("stroke-dasharray", `${(arcLen * speedFrac).toFixed(1)} ${arcLen.toFixed(1)}`);
+    sSvg.appendChild(fgArc);
+
+    const angleRad = Math.PI - speedFrac * Math.PI;
+    const nx = 60 + 36 * Math.cos(angleRad);
+    const ny = 60 - 36 * Math.sin(angleRad);
+    const needle = document.createElementNS(ns, "line");
+    needle.setAttribute("x1", "60");
+    needle.setAttribute("y1", "60");
+    needle.setAttribute("x2", nx.toFixed(1));
+    needle.setAttribute("y2", ny.toFixed(1));
+    needle.setAttribute("stroke", "var(--text)");
+    needle.setAttribute("stroke-width", "3");
+    needle.setAttribute("stroke-linecap", "round");
+    sSvg.appendChild(needle);
+
+    const hub = document.createElementNS(ns, "circle");
+    hub.setAttribute("cx", "60");
+    hub.setAttribute("cy", "60");
+    hub.setAttribute("r", "5");
+    hub.setAttribute("fill", "#ea580c");
+    sSvg.appendChild(hub);
+
+    speedHost.replaceChildren(sSvg);
+
+    // Circular progress ring
+    const pct = Math.max(0, Math.min(100, Number(data.progress_pct) || 0));
+    $("gauge-pct-val").textContent = `${pct.toFixed(1)}%`;
+
+    const rSvg = document.createElementNS(ns, "svg");
+    rSvg.setAttribute("viewBox", "0 0 80 80");
+    rSvg.setAttribute("width", "68");
+    rSvg.setAttribute("height", "68");
+
+    const circ = 2 * Math.PI * 30;
+    const rBg = document.createElementNS(ns, "circle");
+    rBg.setAttribute("cx", "40");
+    rBg.setAttribute("cy", "40");
+    rBg.setAttribute("r", "30");
+    rBg.setAttribute("fill", "none");
+    rBg.setAttribute("stroke", "rgba(100,116,139,0.24)");
+    rBg.setAttribute("stroke-width", "8");
+    rSvg.appendChild(rBg);
+
+    const rFg = document.createElementNS(ns, "circle");
+    rFg.setAttribute("cx", "40");
+    rFg.setAttribute("cy", "40");
+    rFg.setAttribute("r", "30");
+    rFg.setAttribute("fill", "none");
+    rFg.setAttribute("stroke", "#0d9488");
+    rFg.setAttribute("stroke-width", "8");
+    rFg.setAttribute("stroke-linecap", "round");
+    rFg.setAttribute("stroke-dasharray", `${(circ * (pct / 100)).toFixed(1)} ${circ.toFixed(1)}`);
+    rFg.setAttribute("transform", "rotate(-90 40 40)");
+    rSvg.appendChild(rFg);
+
+    const rTxt = document.createElementNS(ns, "text");
+    rTxt.setAttribute("x", "40");
+    rTxt.setAttribute("y", "44");
+    rTxt.setAttribute("text-anchor", "middle");
+    rTxt.setAttribute("fill", "var(--text)");
+    rTxt.setAttribute("font-size", "13");
+    rTxt.setAttribute("font-weight", "800");
+    rTxt.textContent = `${Math.round(pct)}%`;
+    rSvg.appendChild(rTxt);
+
+    ringHost.replaceChildren(rSvg);
   }
 
   function classifyCoach(code) {

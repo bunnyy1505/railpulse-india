@@ -274,27 +274,43 @@
           </div>
         </div>
 
-        <!-- Key Telemetry Tiles -->
-        <div class="telemetry-grid">
-          <div class="lcd-tile">
-            <div class="lcd-label">Run State</div>
-            <div id="metric-state" class="lcd-value">--</div>
+        <!-- Analog Gauge + Progress Ring + Telemetry Tiles -->
+        <div class="gauges-row">
+          <div class="gauge-box">
+            <div id="speed-gauge" class="gauge-svg-host" aria-label="Live speed gauge"></div>
+            <div class="gauge-caption">
+              <strong id="gauge-speed-val">0 km/h</strong>
+              <span>Speed (max 160)</span>
+            </div>
           </div>
-          <div class="lcd-tile">
-            <div class="lcd-label">Next Halt &amp; ETA</div>
-            <div id="metric-next" class="lcd-value">--</div>
+          <div class="gauge-box">
+            <div id="progress-ring" class="gauge-svg-host" aria-label="Journey progress ring"></div>
+            <div class="gauge-caption">
+              <strong id="gauge-pct-val">0%</strong>
+              <span>Journey Completed</span>
+            </div>
           </div>
-          <div class="lcd-tile">
-            <div class="lcd-label">Live Speed</div>
-            <div id="metric-speed" class="lcd-value">--</div>
-          </div>
-          <div class="lcd-tile">
-            <div class="lcd-label">Journey Date</div>
-            <div id="metric-date" class="lcd-value">--</div>
-          </div>
-          <div class="lcd-tile">
-            <div class="lcd-label">Updated (IST)</div>
-            <div id="metric-updated" class="lcd-value lcd-sm">--</div>
+          <div class="telemetry-grid grow">
+            <div class="lcd-tile">
+              <div class="lcd-label">Run State</div>
+              <div id="metric-state" class="lcd-value">--</div>
+            </div>
+            <div class="lcd-tile">
+              <div class="lcd-label">Next Halt &amp; ETA</div>
+              <div id="metric-next" class="lcd-value">--</div>
+            </div>
+            <div class="lcd-tile">
+              <div class="lcd-label">Live Speed</div>
+              <div id="metric-speed" class="lcd-value">--</div>
+            </div>
+            <div class="lcd-tile">
+              <div class="lcd-label">Journey Date</div>
+              <div id="metric-date" class="lcd-value">--</div>
+            </div>
+            <div class="lcd-tile">
+              <div class="lcd-label">Updated (IST)</div>
+              <div id="metric-updated" class="lcd-value lcd-sm">--</div>
+            </div>
           </div>
         </div>
       </article>
