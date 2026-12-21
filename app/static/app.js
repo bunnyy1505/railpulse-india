@@ -259,7 +259,11 @@
 
     const srcBadge = $("source-badge");
     const ttl = data.cache_expires_in_seconds || 0;
-    const ttlLabel = ttl >= 60 ? `${Math.round(ttl / 60)}m` : `${ttl}s`;
+    const ttlLabel = ttl >= 3600
+      ? `${(ttl / 3600).toFixed(ttl % 3600 === 0 ? 0 : 1)}h`
+      : ttl >= 60
+        ? `${Math.round(ttl / 60)}m`
+        : `${ttl}s`;
     if (data.is_demo) {
       srcBadge.textContent = data.data_source === "demo_fallback"
         ? "DEMO FALLBACK"

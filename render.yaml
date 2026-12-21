@@ -12,7 +12,9 @@ services:
       - key: ENABLE_TELEMETRY
         value: "true"
       - key: CACHE_TTL_SECONDS
-        value: "90"
+        value: "3600"
+      - key: CACHE_NOT_STARTED_TTL_SECONDS
+        value: "3600"
       - key: MIN_REFRESH_COOLDOWN_SECONDS
         value: "20"
       - key: RAILRADAR_API_KEY

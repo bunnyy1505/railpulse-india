@@ -108,9 +108,9 @@ class Settings:
     )
 
     # Adaptive caching (optimized for free-tier API quotas & on-demand tracking)
-    cache_ttl_seconds: int = field(default_factory=lambda: _parse_int(os.getenv("CACHE_TTL_SECONDS"), 90))
+    cache_ttl_seconds: int = field(default_factory=lambda: _parse_int(os.getenv("CACHE_TTL_SECONDS"), 3600))
     cache_not_started_ttl_seconds: int = field(
-        default_factory=lambda: _parse_int(os.getenv("CACHE_NOT_STARTED_TTL_SECONDS"), 600)
+        default_factory=lambda: _parse_int(os.getenv("CACHE_NOT_STARTED_TTL_SECONDS"), 3600)
     )
     cache_arrived_ttl_seconds: int = field(
         default_factory=lambda: _parse_int(os.getenv("CACHE_ARRIVED_TTL_SECONDS"), 3600)

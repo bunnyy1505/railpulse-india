@@ -10,7 +10,7 @@ T = TypeVar("T")
 
 
 class TTLCache(Generic[T]):
-    def __init__(self, ttl_seconds: int = 90, stale_ttl_seconds: int = 600, max_size: int = 512) -> None:
+    def __init__(self, ttl_seconds: int = 3600, stale_ttl_seconds: int = 600, max_size: int = 512) -> None:
         self.ttl_seconds = max(1, ttl_seconds)
         self.stale_ttl_seconds = max(0, stale_ttl_seconds)
         self.max_size = max(16, max_size)

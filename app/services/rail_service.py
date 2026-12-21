@@ -1,6 +1,6 @@
 """Orchestrates live rail providers with quota-optimal on-demand caching:
 
-1. Adaptive state-aware TTL (90s IN_TRANSIT, 10m NOT_STARTED, 1h ARRIVED/CANCELLED)
+1. Adaptive state-aware TTL (1h default for IN_TRANSIT / NOT_STARTED / ARRIVED / CANCELLED)
 2. Singleflight request coalescing (concurrent requests share 1 upstream call)
 3. Minimum refresh cooldown (prevents ?refresh=true spam from exhausting quotas)
 4. Stale-while-error fallback (serves last real cached response during 429/timeout)
