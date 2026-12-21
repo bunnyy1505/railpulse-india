@@ -1124,6 +1124,112 @@ input[type="text"]::placeholder {
   padding: 0.4rem;
 }
 
+/* 3D Coach Composition Strip */
+.coach-card {
+  padding: 1.2rem 1.35rem;
+}
+
+.coach-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.42rem;
+  overflow-x: auto;
+  padding: 0.7rem 0.6rem 0.9rem;
+  border-radius: 15px;
+  background: var(--well);
+  box-shadow: var(--shadow-inset);
+  scrollbar-width: thin;
+}
+
+.coach-car {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 50px;
+  height: 44px;
+  border-radius: 8px 8px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #fff;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.32),
+    0 4px 0 rgba(15, 23, 42, 0.28),
+    0 8px 14px -6px rgba(15, 23, 42, 0.32);
+  transition: transform 0.14s ease;
+}
+
+.coach-car::before {
+  content: "";
+  width: 68%;
+  height: 7px;
+  border-radius: 2px;
+  background: rgba(15, 23, 42, 0.55);
+  margin-bottom: 3px;
+}
+
+.coach-car::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: 8px;
+  right: 8px;
+  height: 5px;
+  border-radius: 99px;
+  background: repeating-linear-gradient(90deg, #1e293b 0 8px, transparent 8px calc(100% - 8px), #1e293b calc(100% - 8px));
+}
+
+.coach-car:hover {
+  transform: translateY(-4px);
+}
+
+.coach-car.c-eng {
+  min-width: 62px;
+  border-radius: 16px 8px 4px 4px;
+  background: linear-gradient(160deg, #fb923c, #ea580c 60%, #c2410c);
+}
+
+.coach-car.c-1ac { background: linear-gradient(160deg, #f59e0b, #b45309); }
+.coach-car.c-2ac { background: linear-gradient(160deg, #3b82f6, #1d4ed8); }
+.coach-car.c-3ac { background: linear-gradient(160deg, #14b8a6, #0f766e); }
+.coach-car.c-pc { background: linear-gradient(160deg, #ef4444, #b91c1c); }
+.coach-car.c-sl { background: linear-gradient(160deg, #6366f1, #4338ca); }
+.coach-car.c-gen { background: linear-gradient(160deg, #64748b, #334155); }
+
+.coach-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.coach-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.lg-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.lg-dot.c-eng { background: #ea580c; }
+.lg-dot.c-1ac { background: #d97706; }
+.lg-dot.c-2ac { background: #2563eb; }
+.lg-dot.c-3ac { background: #0d9488; }
+.lg-dot.c-pc { background: #dc2626; }
+.lg-dot.c-sl { background: #4f46e5; }
+.lg-dot.c-gen { background: #475569; }
+
 /* 3D Surface Cards */
 .surface-3d {
   background: var(--surface);

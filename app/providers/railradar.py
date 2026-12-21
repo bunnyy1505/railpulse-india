@@ -468,6 +468,7 @@ class RailRadarProvider(LiveRailProvider):
             distance_covered_km=covered_dist,
             total_distance_km=total_dist,
             progress_pct=progress_pct,
+            coach_position=str(train_info.get("coachPosition") or data.get("coachPosition") or "").strip() or None,
             last_updated_ist=updated_dt.strftime("%Y-%m-%d %H:%M:%S IST"),
             data_source=f"railradar:{tracking_mode}",
             is_demo=False,

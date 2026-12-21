@@ -317,8 +317,49 @@
     $("metric-updated").textContent = data.last_updated_ist;
 
     renderCorridorMap(data);
+    renderCoachStrip(data.coach_position);
     renderTimeline(data);
     renderForecast(data.prediction);
+  }
+
+  function classifyCoach(code) {
+    const c = code.toUpperCase();
+    if (c === "ENG" || c === "LOCO" || c === "WAP") return { cls: "c-eng", label: "Locomotive" };
+    if (c.startsWith("H") || c.startsWith("E1") || c.startsWith("E2") || c.startsWith("EC") || c.startsWith("EA")) {
+      return { cls: "c-1ac", label: "First AC / Executive" };
+    }
+    if (c.startsWith("A") && !c.startsWith("AC")) return { cls: "c-2ac", label: "2-Tier AC" };
+    if (c.startsWith("B") || c.startsWith("C") || c.startsWith("M") || c.startsWith("BE")) {
+      return { cls: "c-3ac", label: "3-Tier AC / Chair Car" };
+    }
+    if (c === "PC" || c.startsWith("PANTRY")) return { cls: "c-pc", label: "Pantry Car" };
+    if (c.startsWith("S") && c !== "SLR" && !c.startsWith("SLR")) return { cls: "c-sl", label: "Sleeper Class" };
+    return { cls: "c-gen", label: "General / Luggage / Power Car" };
+  }
+
+  function renderCoachStrip(coachPosition) {
+    const card = $("coach-card");
+    const strip = $("coach-strip");
+    if (!card || !strip) return;
+    if (!coachPosition || !coachPosition.trim()) {
+      card.classList.add("hidden");
+      return;
+    }
+    const codes = coachPosition.split("-").map((s) => s.trim()).filter(Boolean);
+    if (!codes.length) {
+      card.classList.add("hidden");
+      return;
+    }
+    card.classList.remove("hidden");
+    $("coach-count-pill").textContent = `${codes.length} coaches`;
+    strip.replaceChildren();
+    codes.forEach((code, idx) => {
+      const { cls, label } = classifyCoach(code);
+      const car = el("div", `coach-car ${cls}`, code);
+      car.setAttribute("role", "listitem");
+      car.title = `Position #${idx + 1}: ${code} — ${label}`;
+      strip.appendChild(car);
+    });
   }
 
   function renderCorridorMap(data) {

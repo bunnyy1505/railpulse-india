@@ -303,6 +303,12 @@ class DemoRailProvider(LiveRailProvider):
             stop.latitude = lat
             stop.longitude = lng
 
+        demo_coaches = {
+            "Rajdhani": "ENG-LPR-A5-A4-A3-A2-A1-H1-PC-B11-B10-B9-B8-B7-B6-B5-B4-B3-B2-B1-LPR",
+            "Vande Bharat": "ENG-C1-C2-C3-C4-C5-C6-C7-E1-E2-C8-C9-C10-C11-C12-C14-ENG",
+            "Shatabdi": "ENG-EOG-C1-C2-C3-C4-C5-C6-C7-C8-C9-C10-E1-E2-EOG",
+        }.get(train.train_type, "ENG-SLR-GEN-S1-S2-S3-S4-S5-S6-S7-PC-B1-B2-B3-A1-GEN-SLR")
+
         return TrainLiveStatus(
             train_number=train.train_number,
             train_name=train.train_name,
@@ -326,6 +332,7 @@ class DemoRailProvider(LiveRailProvider):
             distance_covered_km=distance_covered,
             total_distance_km=train.total_distance_km,
             progress_pct=progress_pct,
+            coach_position=demo_coaches,
             last_updated_ist=now_ist.strftime("%Y-%m-%d %H:%M:%S IST"),
             data_source="demo",
             is_demo=True,
