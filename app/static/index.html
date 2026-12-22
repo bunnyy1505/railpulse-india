@@ -61,76 +61,16 @@
         </p>
       </div>
 
-      <!-- Subtle 3D Animated Hero Track Stage (shown when no train is active or as compact rail crest) -->
-      <div id="hero-stage" class="hero-stage" aria-hidden="true">
-        <div class="scene-3d">
-          <div class="sky-horizon"></div>
-          <div class="hills-back"></div>
-          <div class="ohe-wire"></div>
-          <div class="ohe-poles"></div>
-          <div class="track-plane">
-            <div class="sleepers"></div>
-            <div class="rail rail-left"></div>
-            <div class="rail rail-right"></div>
+      <!-- Real WebGL 3D Aerodynamic Express Showcase -->
+      <div id="hero-stage" class="hero-stage-3d">
+        <div id="hero-3d-canvas" class="hero-3d-canvas" role="img" aria-label="Interactive 3D aerodynamic Indian express train moving on electrified tracks">
+          <div class="webgl-fallback">
+            <span>RAILPULSE · HIGH-SPEED TELEMETRY ENGINE</span>
           </div>
-          <div class="hero-train-wrap">
-            <svg class="express-svg" viewBox="0 0 260 56" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#ffffff"/>
-                  <stop offset="68%" stop-color="#e2e8f0"/>
-                  <stop offset="100%" stop-color="#cbd5e1"/>
-                </linearGradient>
-                <linearGradient id="noseGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#f97316"/>
-                  <stop offset="100%" stop-color="#c2410c"/>
-                </linearGradient>
-                <linearGradient id="beamGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stop-color="#fef08a" stop-opacity="0.72"/>
-                  <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
-                </linearGradient>
-              </defs>
-              <!-- Headlight cone -->
-              <polygon points="228,31 260,18 260,44" fill="url(#beamGrad)"/>
-              <!-- Under shadow -->
-              <ellipse cx="118" cy="48" rx="108" ry="5" fill="#0f172a" fill-opacity="0.22"/>
-              <!-- Rear coach -->
-              <rect x="6" y="12" width="70" height="31" rx="7" fill="url(#bodyGrad)" stroke="#94a3b8" stroke-width="1"/>
-              <rect x="6" y="29" width="70" height="5" fill="#0d9488"/>
-              <rect x="14" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="30" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="46" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="62" y="18" width="8" height="7" rx="2" fill="#0f172a"/>
-              <!-- Coupler -->
-              <rect x="76" y="23" width="6" height="16" rx="1" fill="#334155"/>
-              <!-- Middle coach -->
-              <rect x="82" y="12" width="70" height="31" rx="7" fill="url(#bodyGrad)" stroke="#94a3b8" stroke-width="1"/>
-              <rect x="82" y="29" width="70" height="5" fill="#ea580c"/>
-              <rect x="90" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="106" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="122" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="138" y="18" width="8" height="7" rx="2" fill="#0f172a"/>
-              <!-- Coupler -->
-              <rect x="152" y="23" width="6" height="16" rx="1" fill="#334155"/>
-              <!-- Streamlined Locomotive -->
-              <path d="M158 12h44c12 0 26 11 28 22 1 5-3 9-8 9h-64V12z" fill="url(#bodyGrad)" stroke="#94a3b8" stroke-width="1"/>
-              <path d="M158 29h71c0 3-3 5-7 5h-64v-5z" fill="url(#noseGrad)"/>
-              <path d="M198 15c8 1 18 7 22 12h-17c-3 0-5-2-5-5v-7z" fill="#0f172a"/>
-              <rect x="166" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="182" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <circle cx="226" cy="31" r="2.6" fill="#fef08a"/>
-              <!-- Wheels -->
-              <circle cx="20" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="62" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="96" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="138" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="172" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="212" cy="44" r="3.4" fill="#1e293b"/>
-            </svg>
-          </div>
-          <div class="signal-post">
-            <span class="signal-light"></span>
-          </div>
+        </div>
+        <div class="viewport-hud">
+          <span class="hud-pill"><span class="hud-dot"></span>3D LIVE VIEW</span>
+          <span class="hud-hint">Move cursor to orbit</span>
         </div>
       </div>
 
@@ -280,16 +220,9 @@
           <div class="rail-3d-track">
             <div class="rail-3d-sleepers"></div>
             <div id="progress-fill" class="rail-3d-fill" style="width: 0%"></div>
-            <div id="train-marker" class="loco-marker-3d" style="left: 0%" title="Current live position">
-              <svg viewBox="0 0 36 20" width="30" height="17" fill="none">
-                <rect x="1" y="3" width="23" height="13" rx="3.5" fill="#fff"/>
-                <path d="M20 3h5c5 0 9 4.5 9.5 9 0 2.2-1.5 4-3.5 4H20V3z" fill="#fff"/>
-                <rect x="1" y="11" width="33" height="3" rx="1" fill="#ea580c"/>
-                <rect x="4" y="6" width="5" height="3.5" rx="1" fill="#0f172a"/>
-                <rect x="11" y="6" width="5" height="3.5" rx="1" fill="#0f172a"/>
-                <path d="M23 5c3.2.4 6 2.5 7 4.6h-5.5c-.8 0-1.5-.7-1.5-1.5V5z" fill="#0f172a"/>
-                <circle cx="32.5" cy="12.5" r="1.4" fill="#fef08a"/>
-              </svg>
+            <div id="train-marker" class="radar-marker" style="left: 0%" title="Current live position">
+              <span class="radar-core"></span>
+              <span class="radar-ring"></span>
             </div>
           </div>
         </div>
@@ -451,6 +384,8 @@
     </div>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
+  <script src="/static/train3d.js" defer></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
