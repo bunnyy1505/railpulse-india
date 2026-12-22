@@ -815,6 +815,24 @@ input[type="text"]::placeholder {
   transform: translateY(-1px);
 }
 
+.ai-followup-form {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  margin-top: 0.85rem;
+}
+
+.ai-followup-form input[type="text"] {
+  padding: 0.65rem 0.9rem;
+  font-size: 0.88rem;
+}
+
+.btn-sm {
+  padding: 0.62rem 1.1rem;
+  font-size: 0.84rem;
+  border-radius: 12px;
+}
+
 /* Banners */
 .banner {
   max-width: 1140px;

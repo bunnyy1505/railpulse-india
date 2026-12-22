@@ -196,7 +196,18 @@
       </div>
       <div id="ai-thread" class="ai-thread"></div>
       <p id="ai-answer-text" class="ai-card-text hidden"></p>
-      <div id="ai-followups" class="ai-followups"></div>
+      <div id="ai-followups" class="ai-followups hidden"></div>
+      <form id="ai-followup-form" class="ai-followup-form" autocomplete="off">
+        <div class="input-well grow">
+          <input
+            id="ai-followup-input"
+            type="text"
+            placeholder="Type a follow-up question about this train…"
+            aria-label="Ask a manual follow-up question"
+          />
+        </div>
+        <button class="btn-3d btn-sm" type="submit">Send</button>
+      </form>
     </section>
 
     <!-- Error / Notice Banners -->

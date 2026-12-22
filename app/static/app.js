@@ -290,6 +290,11 @@
     const wrap = $("ai-followups");
     if (!wrap) return;
     wrap.replaceChildren();
+    if (!items || items.length === 0) {
+      wrap.classList.add("hidden");
+      return;
+    }
+    wrap.classList.remove("hidden");
     for (const promptText of items) {
       const chip = el("button", "followup-chip", promptText);
       chip.type = "button";
@@ -904,6 +909,18 @@
     });
 
     $("ask-form").addEventListener("submit", handleAskSubmit);
+
+    const followupForm = $("ai-followup-form");
+    if (followupForm) {
+      followupForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const input = $("ai-followup-input");
+        const text = input.value.trim();
+        if (text.length < 2) return;
+        input.value = "";
+        await submitAskQuestion(text);
+      });
+    }
 
     const clearBtn = $("ai-clear-btn");
     if (clearBtn) {
