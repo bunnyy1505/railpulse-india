@@ -61,16 +61,27 @@
         </p>
       </div>
 
-      <!-- Real WebGL 3D Aerodynamic Express Showcase -->
-      <div id="hero-stage" class="hero-stage-3d">
-        <div id="hero-3d-canvas" class="hero-3d-canvas" role="img" aria-label="Interactive 3D aerodynamic Indian express train moving on electrified tracks">
-          <div class="webgl-fallback">
-            <span>RAILPULSE · HIGH-SPEED TELEMETRY ENGINE</span>
+      <!-- Photorealistic Vande Bharat Hero Showcase with 3D Depth Parallax -->
+      <div id="hero-stage" class="hero-stage-photo">
+        <div id="hero-photo-frame" class="hero-photo-frame">
+          <img
+            src="/static/assets/vande-bharat-day.jpg"
+            alt="Vande Bharat Express running on electrified Indian Railways tracks in daylight"
+            class="hero-photo photo-day"
+            loading="eager"
+          />
+          <img
+            src="/static/assets/vande-bharat-dusk.jpg"
+            alt="Saffron Vande Bharat Express running on electrified Indian Railways tracks at golden hour"
+            class="hero-photo photo-dusk"
+            loading="eager"
+          />
+          <div class="photo-sheen" id="photo-sheen" aria-hidden="true"></div>
+          <div class="photo-vignette" aria-hidden="true"></div>
+          <div class="viewport-hud">
+            <span class="hud-pill"><span class="hud-dot"></span>VANDE BHARAT · LIVE TRACKER</span>
+            <span class="hud-hint">Toggle ☾ for golden-hour edition</span>
           </div>
-        </div>
-        <div class="viewport-hud">
-          <span class="hud-pill"><span class="hud-dot"></span>3D LIVE VIEW</span>
-          <span class="hud-hint">Move cursor to orbit</span>
         </div>
       </div>
 
@@ -375,7 +386,8 @@
   <footer class="footer">
     <div class="container footer-inner">
       <div>
-        <strong>RailPulse India</strong> · <span id="telemetry-info">On-demand cache ready</span>
+        <strong>RailPulse India</strong> · <span id="telemetry-info">On-demand cache ready</span> ·
+        <span class="photo-credit">Photos: Harshul12345 &amp; AJ12119 (Wikimedia Commons, CC BY-SA 4.0)</span>
       </div>
       <div class="footer-links">
         <a href="/api/health" target="_blank" rel="noopener">Health JSON</a>
@@ -384,8 +396,6 @@
     </div>
   </footer>
 
-  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
-  <script src="/static/train3d.js" defer></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

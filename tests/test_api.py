@@ -33,13 +33,14 @@ class TestRailPulseAPI(unittest.TestCase):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("RailPulse", resp.text)
-        self.assertIn("hero-3d-canvas", resp.text)
+        self.assertIn("vande-bharat-day.jpg", resp.text)
+        self.assertIn("vande-bharat-dusk.jpg", resp.text)
 
-    def test_threejs_scene_asset_served(self) -> None:
-        resp = self.client.get("/static/train3d.js")
-        self.assertEqual(resp.status_code, 200)
-        self.assertIn("THREE.WebGLRenderer", resp.text)
-        self.assertIn("PMREMGenerator", resp.text)
+    def test_hero_photo_assets_served(self) -> None:
+        for asset in ("/static/assets/vande-bharat-day.jpg", "/static/assets/vande-bharat-dusk.jpg"):
+            resp = self.client.get(asset)
+            self.assertEqual(resp.status_code, 200)
+            self.assertGreater(len(resp.content), 100_000)
 
     def test_search_and_live_status(self) -> None:
         search = self.client.get("/api/trains/search", params={"q": "rajdhani"})

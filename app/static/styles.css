@@ -325,120 +325,148 @@ body {
   color: var(--muted);
 }
 
-/* WebGL 3D Aerodynamic Express Viewport */
-.hero-stage-3d {
-  position: relative;
+/* Photorealistic Vande Bharat Hero Showcase with 3D Parallax */
+.hero-stage-photo {
   max-width: 1000px;
   margin: 0 auto 1.45rem;
-  border-radius: 20px;
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  background: #dfe6ee;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.7) inset,
-    0 28px 60px -28px rgba(15, 23, 42, 0.34),
-    0 8px 20px -10px rgba(15, 23, 42, 0.14);
+  perspective: 1400px;
   transition: height 0.35s ease, opacity 0.3s ease, margin 0.3s ease;
 }
 
-.hero-stage-3d::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(180deg, transparent 72%, rgba(6, 11, 20, 0.18) 100%);
-}
-
-[data-theme="dark"] .hero-stage-3d {
-  background: #060b14;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.06) inset,
-    0 32px 72px -24px rgba(0, 0, 0, 0.78);
-}
-
-.hero-stage-3d.compact {
+.hero-stage-photo.compact {
   height: 0;
   margin: 0 auto;
   opacity: 0;
-  border-width: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 
-.hero-3d-canvas {
-  width: 100%;
-  height: 295px;
+.hero-photo-frame {
   position: relative;
-  cursor: grab;
+  width: 100%;
+  height: 340px;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #0b1220;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.35) inset,
+    0 28px 60px -24px rgba(15, 23, 42, 0.38),
+    0 8px 20px -8px rgba(15, 23, 42, 0.16);
+  transform-style: preserve-3d;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.hero-3d-canvas:active {
-  cursor: grabbing;
+[data-theme="dark"] .hero-photo-frame {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 34px 72px -22px rgba(0, 0, 0, 0.8);
 }
 
-.hero-3d-canvas canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
+.hero-photo {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+  object-position: center 46%;
+  transition: opacity 0.55s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
 }
 
-.webgl-fallback {
-  height: 100%;
-  display: grid;
-  place-items: center;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: var(--muted);
+.photo-day {
+  opacity: 1;
+}
+
+.photo-dusk {
+  opacity: 0;
+  object-position: center 52%;
+}
+
+[data-theme="dark"] .photo-day {
+  opacity: 0;
+}
+
+[data-theme="dark"] .photo-dusk {
+  opacity: 1;
+}
+
+.photo-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.18), transparent 52%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.hero-photo-frame:hover .photo-sheen {
+  opacity: 1;
+}
+
+.photo-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(6, 11, 20, 0.06) 0%, transparent 45%, rgba(6, 11, 20, 0.55) 100%),
+    linear-gradient(90deg, rgba(6, 11, 20, 0.18) 0%, transparent 18%, transparent 82%, rgba(6, 11, 20, 0.18) 100%);
+}
+
+.photo-credit {
+  opacity: 0.8;
+  font-size: 0.74rem;
 }
 
 .viewport-hud {
   position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 12px;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   pointer-events: none;
+  z-index: 2;
 }
 
 .hud-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.42rem;
+  gap: 0.44rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.68rem;
+  font-size: 0.69rem;
   font-weight: 800;
   letter-spacing: 0.09em;
-  padding: 0.28rem 0.64rem;
+  padding: 0.32rem 0.7rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  background: rgba(15, 23, 42, 0.68);
   backdrop-filter: blur(10px);
-  border: 1px solid var(--border-strong);
-  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #f8fafc;
 }
 
 .hud-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
+  background: #f97316;
+  box-shadow: 0 0 10px #f97316;
 }
 
 .hud-hint {
-  font-size: 0.69rem;
+  font-size: 0.71rem;
   font-weight: 600;
-  color: var(--muted);
-  padding: 0.24rem 0.6rem;
+  color: rgba(248, 250, 252, 0.9);
+  padding: 0.26rem 0.66rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 66%, transparent);
+  background: rgba(15, 23, 42, 0.56);
   backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 @media (max-width: 640px) {
-  .hero-3d-canvas { height: 185px; }
+  .hero-photo-frame { height: 220px; border-radius: 16px; }
   .hud-hint { display: none; }
 }
 

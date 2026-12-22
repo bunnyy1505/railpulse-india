@@ -64,8 +64,36 @@
   }
 
   function initCardTilt() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    // 3D depth parallax + glossy light sheen on photorealistic Vande Bharat hero showcase
+    const heroFrame = $("hero-photo-frame");
+    const sheen = $("photo-sheen");
+    if (heroFrame) {
+      const photos = heroFrame.querySelectorAll(".hero-photo");
+      heroFrame.addEventListener("mousemove", (e) => {
+        if (window.innerWidth < 768) return;
+        const rect = heroFrame.getBoundingClientRect();
+        const px = (e.clientX - rect.left) / rect.width;
+        const py = (e.clientY - rect.top) / rect.height;
+        const x = px - 0.5;
+        const y = py - 0.5;
+        heroFrame.style.transform = `perspective(1200px) rotateX(${(-y * 4.5).toFixed(2)}deg) rotateY(${(x * 5.2).toFixed(2)}deg)`;
+        photos.forEach((img) => {
+          img.style.transform = `translate3d(${(-x * 16).toFixed(1)}px, ${(-y * 10).toFixed(1)}px, 0) scale(1.03)`;
+        });
+        if (sheen) {
+          sheen.style.background = `radial-gradient(circle at ${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%, rgba(255,255,255,0.22), transparent 48%)`;
+        }
+      });
+      heroFrame.addEventListener("mouseleave", () => {
+        heroFrame.style.transform = "";
+        photos.forEach((img) => { img.style.transform = ""; });
+      });
+    }
+
     const card = $("ticket-card");
-    if (!card || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!card) return;
     card.addEventListener("mousemove", (e) => {
       if (window.innerWidth < 900) return;
       const rect = card.getBoundingClientRect();
