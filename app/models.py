@@ -126,6 +126,49 @@ class SearchResponse(BaseModel):
     results: list[TrainSummary]
 
 
+class StationOption(BaseModel):
+    code: str
+    name: str
+    state: str = ""
+
+
+class StationSearchResponse(BaseModel):
+    query: str
+    count: int
+    results: list[StationOption]
+
+
+class BetweenTrainItem(BaseModel):
+    train_number: str
+    train_name: str
+    train_type: str = "Express"
+    from_code: str
+    from_name: str
+    departure_time: str
+    from_day: int = 1
+    to_code: str
+    to_name: str
+    arrival_time: str
+    to_day: int = 1
+    distance_km: float = 0.0
+    duration_minutes: int = 0
+    halts_between: int = 0
+    runs_on: list[str] = Field(default_factory=list)
+
+
+class BetweenStationsResponse(BaseModel):
+    from_code: str
+    from_name: str
+    to_code: str
+    to_name: str
+    journey_date: str | None = None
+    count: int
+    data_source: str
+    is_demo: bool = False
+    cached: bool = False
+    trains: list[BetweenTrainItem] = Field(default_factory=list)
+
+
 class AskHistoryTurn(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
     content: str = Field(min_length=1, max_length=600)

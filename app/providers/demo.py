@@ -7,8 +7,17 @@ from datetime import date, datetime, timedelta
 
 from app.config import IST
 from app.data.station_coords import get_station_coords
+from app.data.stations import STATION_INDEX
 from app.data.trains_catalog import CATALOG_TRAINS, TRAIN_BY_NUMBER, CatalogStop, CatalogTrain, search_catalog
-from app.models import StationStatus, StationStop, TrainLiveStatus, TrainRunState, TrainSummary
+from app.models import (
+    BetweenStationsResponse,
+    BetweenTrainItem,
+    StationStatus,
+    StationStop,
+    TrainLiveStatus,
+    TrainRunState,
+    TrainSummary,
+)
 from app.providers.base import LiveRailProvider, TrainNotFoundError, classify_delay
 
 
@@ -55,6 +64,71 @@ class DemoRailProvider(LiveRailProvider):
     async def search_trains(self, query: str, limit: int = 10) -> list[TrainSummary]:
         matches = search_catalog(query, limit=limit) if query.strip() else list(CATALOG_TRAINS[:limit])
         return [_catalog_to_summary(t) for t in matches]
+
+    async def find_trains_between(
+        self,
+        from_code: str,
+        to_code: str,
+        journey_date: str | None = None,
+    ) -> BetweenStationsResponse:
+        src = from_code.strip().upper()
+        dst = to_code.strip().upper()
+        weekday_filter: str | None = None
+        if journey_date:
+            try:
+                weekday_filter = date.fromisoformat(journey_date).strftime("%a").lower()
+            except ValueError:
+                weekday_filter = None
+
+        items: list[BetweenTrainItem] = []
+        for train in CATALOG_TRAINS:
+            idx_from = next((i for i, s in enumerate(train.stops) if s.station_code == src), None)
+            idx_to = next((i for i, s in enumerate(train.stops) if s.station_code == dst), None)
+            if idx_from is None or idx_to is None or idx_from >= idx_to:
+                continue
+            run_days_lower = [d.lower()[:3] for d in train.runs_on]
+            if weekday_filter and weekday_filter not in run_days_lower:
+                continue
+
+            st_from = train.stops[idx_from]
+            st_to = train.stops[idx_to]
+            dep_dt = _stop_dt(date.today(), st_from.day, st_from.departure or st_from.arrival)
+            arr_dt = _stop_dt(date.today(), st_to.day, st_to.arrival or st_to.departure)
+            duration_min = int((arr_dt - dep_dt).total_seconds() // 60) if (dep_dt and arr_dt and arr_dt >= dep_dt) else 0
+            items.append(
+                BetweenTrainItem(
+                    train_number=train.train_number,
+                    train_name=train.train_name,
+                    train_type=train.train_type,
+                    from_code=st_from.station_code,
+                    from_name=st_from.station_name,
+                    departure_time=st_from.departure or st_from.arrival or "--",
+                    from_day=st_from.day,
+                    to_code=st_to.station_code,
+                    to_name=st_to.station_name,
+                    arrival_time=st_to.arrival or st_to.departure or "--",
+                    to_day=st_to.day,
+                    distance_km=round(max(0.0, st_to.distance_km - st_from.distance_km), 1),
+                    duration_minutes=duration_min,
+                    halts_between=max(0, idx_to - idx_from - 1),
+                    runs_on=list(train.runs_on),
+                )
+            )
+
+        items.sort(key=lambda item: item.departure_time)
+        src_info = STATION_INDEX.get(src)
+        dst_info = STATION_INDEX.get(dst)
+        return BetweenStationsResponse(
+            from_code=src,
+            from_name=src_info.name if src_info else src,
+            to_code=dst,
+            to_name=dst_info.name if dst_info else dst,
+            journey_date=journey_date,
+            count=len(items),
+            data_source="demo",
+            is_demo=True,
+            trains=items,
+        )
 
     async def get_live_status(self, train_number: str, journey_date: str | None = None) -> TrainLiveStatus:
         cleaned = train_number.strip()
