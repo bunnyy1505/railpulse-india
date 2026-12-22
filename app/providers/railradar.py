@@ -17,7 +17,15 @@ import httpx
 from app.config import IST
 from app.data.station_coords import get_station_coords
 from app.data.trains_catalog import TRAIN_BY_NUMBER, search_catalog
-from app.models import StationStatus, StationStop, TrainLiveStatus, TrainRunState, TrainSummary
+from app.models import (
+    BetweenStationsResponse,
+    BetweenTrainItem,
+    StationStatus,
+    StationStop,
+    TrainLiveStatus,
+    TrainRunState,
+    TrainSummary,
+)
 from app.providers.base import LiveRailProvider, ProviderError, TrainNotFoundError, classify_delay
 from app.services.cache import TTLCache
 
@@ -94,6 +102,12 @@ class RailRadarProvider(LiveRailProvider):
             ttl_seconds=route_cache_ttl_seconds,
             stale_ttl_seconds=route_cache_ttl_seconds,
             max_size=512,
+        )
+        # Cache trains-between-stations results for 1 hour to save API quota.
+        self.between_cache: TTLCache[BetweenStationsResponse] = TTLCache(
+            ttl_seconds=3600,
+            stale_ttl_seconds=86400,
+            max_size=256,
         )
 
     def _headers(self) -> dict[str, str]:
@@ -473,4 +487,148 @@ class RailRadarProvider(LiveRailProvider):
             data_source=f"railradar:{tracking_mode}",
             is_demo=False,
             stops=stops,
+        )
+
+    async def find_trains_between(
+        self,
+        from_code: str,
+        to_code: str,
+        journey_date: str | None = None,
+    ) -> BetweenStationsResponse:
+        src = from_code.strip().upper()
+        dst = to_code.strip().upper()
+        if not self.api_key:
+            raise ProviderError("RAILRADAR_API_KEY is not configured.", status_code=503)
+
+        norm_date: str | None = None
+        weekday_filter: str | None = None
+        if journey_date:
+            try:
+                d_obj = date.fromisoformat(journey_date)
+                norm_date = d_obj.isoformat()
+                weekday_filter = d_obj.strftime("%a").lower()
+            except ValueError:
+                norm_date = None
+
+        base_key = f"{src}:{dst}"
+        cached = self.between_cache.get(base_key)
+        if cached is not None:
+            return self._filter_between_by_date(cached, norm_date, weekday_filter, cached=True)
+
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.get(
+                    f"{self.base_url}/v1/trains/between/{src}/{dst}",
+                    headers=self._headers(),
+                )
+        except httpx.TimeoutException as exc:
+            stale = self.between_cache.get_stale(base_key)
+            if stale is not None:
+                return self._filter_between_by_date(stale, norm_date, weekday_filter, cached=True)
+            raise ProviderError("RailRadar between-stations API timed out.", status_code=504) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"RailRadar network error: {exc}", status_code=502) from exc
+
+        if resp.status_code == 404:
+            return BetweenStationsResponse(
+                from_code=src, from_name=src, to_code=dst, to_name=dst,
+                journey_date=norm_date, count=0, data_source="railradar:database", is_demo=False, trains=[],
+            )
+        if resp.status_code in {401, 403}:
+            raise ProviderError("RailRadar rejected RAILRADAR_API_KEY (401/403).", status_code=502)
+        if resp.status_code == 429:
+            stale = self.between_cache.get_stale(base_key)
+            if stale is not None:
+                return self._filter_between_by_date(stale, norm_date, weekday_filter, cached=True)
+            raise ProviderError("RailRadar rate limit reached.", status_code=429)
+        if resp.status_code >= 400:
+            raise ProviderError(f"RailRadar returned HTTP {resp.status_code}.", status_code=502)
+
+        try:
+            payload = resp.json()
+        except ValueError as exc:
+            raise ProviderError("Invalid JSON from RailRadar between-stations API.", status_code=502) from exc
+
+        parsed = self.normalize_between_payload(src, dst, payload)
+        self.between_cache.set(base_key, parsed)
+        return self._filter_between_by_date(parsed, norm_date, weekday_filter, cached=False)
+
+    def normalize_between_payload(
+        self,
+        from_code: str,
+        to_code: str,
+        payload: dict[str, Any],
+    ) -> BetweenStationsResponse:
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+        meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+        src_obj = data.get("from") if isinstance(data.get("from"), dict) else {}
+        dst_obj = data.get("to") if isinstance(data.get("to"), dict) else {}
+        raw_trains = data.get("trains") if isinstance(data.get("trains"), list) else []
+
+        items: list[BetweenTrainItem] = []
+        for entry in raw_trains:
+            if not isinstance(entry, dict):
+                continue
+            tinfo = entry.get("train") if isinstance(entry.get("train"), dict) else entry
+            efrom = entry.get("from") if isinstance(entry.get("from"), dict) else {}
+            eto = entry.get("to") if isinstance(entry.get("to"), dict) else {}
+            num = str(tinfo.get("number") or tinfo.get("trainNumber") or "").strip()
+            if not num:
+                continue
+            run_days_raw = tinfo.get("runDays") or []
+            runs_on = [str(d).capitalize()[:3] for d in run_days_raw if d]
+            items.append(
+                BetweenTrainItem(
+                    train_number=num,
+                    train_name=str(tinfo.get("name") or tinfo.get("trainName") or f"Train {num}"),
+                    train_type=str(tinfo.get("type") or tinfo.get("trainType") or "Express"),
+                    from_code=str(efrom.get("code") or src_obj.get("code") or from_code),
+                    from_name=str(efrom.get("name") or src_obj.get("name") or from_code),
+                    departure_time=_format_time(efrom.get("departure")) or "--",
+                    from_day=max(1, _to_int(efrom.get("day"), 1)),
+                    to_code=str(eto.get("code") or dst_obj.get("code") or to_code),
+                    to_name=str(eto.get("name") or dst_obj.get("name") or to_code),
+                    arrival_time=_format_time(eto.get("arrival")) or "--",
+                    to_day=max(1, _to_int(eto.get("day"), 1)),
+                    distance_km=round(_to_float(entry.get("distance"), 0.0), 1),
+                    duration_minutes=max(0, _to_int(entry.get("duration"), 0)),
+                    halts_between=max(0, _to_int(entry.get("totalHaltsBetween"), 0)),
+                    runs_on=runs_on,
+                )
+            )
+
+        items.sort(key=lambda item: item.departure_time)
+        source_detail = str(meta.get("source") or "database").strip()
+        return BetweenStationsResponse(
+            from_code=str(src_obj.get("code") or from_code),
+            from_name=str(src_obj.get("name") or from_code),
+            to_code=str(dst_obj.get("code") or to_code),
+            to_name=str(dst_obj.get("name") or to_code),
+            count=len(items),
+            data_source=f"railradar:{source_detail}",
+            is_demo=False,
+            trains=items,
+        )
+
+    def _filter_between_by_date(
+        self,
+        response: BetweenStationsResponse,
+        norm_date: str | None,
+        weekday_filter: str | None,
+        *,
+        cached: bool,
+    ) -> BetweenStationsResponse:
+        if not weekday_filter:
+            return response.model_copy(update={"journey_date": norm_date, "cached": cached})
+        filtered = [
+            t for t in response.trains
+            if not t.runs_on or weekday_filter in [d.lower()[:3] for d in t.runs_on]
+        ]
+        return response.model_copy(
+            update={
+                "journey_date": norm_date,
+                "count": len(filtered),
+                "cached": cached,
+                "trains": filtered,
+            }
         )

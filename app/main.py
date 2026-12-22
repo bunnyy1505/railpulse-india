@@ -12,12 +12,16 @@ from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.config import IST, get_settings
+from app.data.stations import search_stations
 from app.models import (
     AskRequest,
     AskResponse,
+    BetweenStationsResponse,
     DelayPrediction,
     HealthResponse,
     SearchResponse,
+    StationOption,
+    StationSearchResponse,
     TrainLiveStatus,
 )
 from app.providers.base import ProviderError, TrainNotFoundError
@@ -83,6 +87,26 @@ def create_app() -> FastAPI:
     ) -> SearchResponse:
         results = await rail_service.search_trains(q, limit=limit)
         return SearchResponse(query=q, count=len(results), results=results)
+
+    @app.get("/api/stations/search", response_model=StationSearchResponse, tags=["Stations"])
+    async def search_station_options(
+        q: str = Query(default="", max_length=60, description="Station code, name, or city"),
+        limit: int = Query(default=8, ge=1, le=20),
+    ) -> StationSearchResponse:
+        matches = search_stations(q, limit=limit)
+        options = [StationOption(code=m.code, name=m.name, state=m.state) for m in matches]
+        return StationSearchResponse(query=q, count=len(options), results=options)
+
+    @app.get("/api/trains/between", response_model=BetweenStationsResponse, tags=["Trains"])
+    async def trains_between_stations(
+        from_station: str = Query(..., alias="from", min_length=2, max_length=50, description="Boarding station code or city"),
+        to_station: str = Query(..., alias="to", min_length=2, max_length=50, description="Destination station code or city"),
+        date: str | None = Query(default=None, description="Journey date (YYYY-MM-DD) to filter trains running that day"),
+    ) -> BetweenStationsResponse:
+        try:
+            return await rail_service.find_trains_between(from_station, to_station, journey_date=date)
+        except ProviderError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
     @app.get("/api/trains/{train_number}/status", response_model=TrainLiveStatus, tags=["Trains"])
     async def train_live_status(

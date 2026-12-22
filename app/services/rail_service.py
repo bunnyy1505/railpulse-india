@@ -11,7 +11,8 @@ from __future__ import annotations
 import asyncio
 
 from app.config import Settings
-from app.models import TrainLiveStatus, TrainRunState, TrainSummary
+from app.data.stations import resolve_station_code
+from app.models import BetweenStationsResponse, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import LiveRailProvider, ProviderError
 from app.providers.demo import DemoRailProvider
 from app.providers.railradar import RailRadarProvider
@@ -89,6 +90,26 @@ class RailService:
 
     async def search_trains(self, query: str, limit: int = 10) -> list[TrainSummary]:
         return await self.primary_provider.search_trains(query, limit=limit)
+
+    async def find_trains_between(
+        self,
+        from_station: str,
+        to_station: str,
+        journey_date: str | None = None,
+    ) -> BetweenStationsResponse:
+        src = resolve_station_code(from_station)
+        dst = resolve_station_code(to_station)
+        try:
+            return await self.primary_provider.find_trains_between(src, dst, journey_date=journey_date)
+        except ProviderError as exc:
+            if exc.status_code == 501 or (
+                self.settings.allow_demo_fallback
+                and self.primary_provider.name != "demo"
+                and exc.status_code in {429, 502, 503, 504}
+            ):
+                fallback = await self.demo_provider.find_trains_between(src, dst, journey_date=journey_date)
+                return fallback.model_copy(update={"data_source": "demo_fallback"})
+            raise
 
     async def get_live_status(
         self,
