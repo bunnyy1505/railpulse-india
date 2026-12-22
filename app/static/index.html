@@ -234,12 +234,28 @@
             <input
               id="ask-input"
               type="text"
-              placeholder='Ask naturally — e.g. "Will 12952 reach Vadodara on time?"'
+              placeholder='Ask or speak — e.g. "Will 12952 reach Vadodara on time?"'
               aria-label="Ask about a train in plain English"
             />
+            <button id="voice-ask-btn" class="voice-mic-btn" type="button" title="Speak your question" aria-label="Speak your question" aria-pressed="false">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="22"/>
+              </svg>
+            </button>
           </div>
           <button class="btn-3d" type="submit">Ask AI</button>
         </form>
+
+        <!-- Live Voice Listening / Speaking Waveform Bar -->
+        <div id="voice-status-bar" class="voice-status-bar hidden" aria-live="polite">
+          <div class="voice-wave" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <span id="voice-status-text" class="voice-status-text">Listening…</span>
+          <button id="voice-stop-btn" class="mini-btn-3d" type="button">Stop</button>
+        </div>
 
         <div class="quick-row">
           <span class="quick-label">Quick Routes</span>
@@ -273,6 +289,14 @@
         <span class="ai-chip">AI Assistant</span>
         <div class="ai-head-right">
           <span id="ai-answer-meta" class="muted-sm"></span>
+          <button id="voice-tts-toggle" class="mini-btn-3d icon-label voice-tts-btn" type="button" title="Spoken replies ON" aria-pressed="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+            <span id="voice-tts-label">Voice On</span>
+          </button>
           <button id="ai-clear-btn" class="mini-btn-3d icon-label" type="button" title="Clear conversation">
             <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
@@ -289,9 +313,16 @@
           <input
             id="ai-followup-input"
             type="text"
-            placeholder="Type a follow-up question about this train…"
+            placeholder="Type or speak a follow-up question…"
             aria-label="Ask a manual follow-up question"
           />
+          <button id="voice-followup-btn" class="voice-mic-btn" type="button" title="Speak follow-up question" aria-label="Speak follow-up question" aria-pressed="false">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </button>
         </div>
         <button class="btn-3d btn-sm icon-label" type="submit">
           <span>Send</span>
@@ -595,6 +626,7 @@
     </div>
   </footer>
 
+  <script src="/static/voice.js" defer></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
