@@ -116,6 +116,12 @@ class RailRadarProvider(LiveRailProvider):
             stale_ttl_seconds=86400,
             max_size=512,
         )
+        # Cache all-India train name/number search queries for 24 hours.
+        self.train_search_cache: TTLCache[list[TrainSummary]] = TTLCache(
+            ttl_seconds=86400,
+            stale_ttl_seconds=86400,
+            max_size=512,
+        )
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.api_key}"}
@@ -138,33 +144,64 @@ class RailRadarProvider(LiveRailProvider):
             for t in local
         ]
         cleaned = query.strip()
-        if not cleaned or not self.api_key or len(summaries) >= min(limit, 3):
+        if not cleaned or not self.api_key:
             return summaries[:limit]
 
-        # If user typed a 5-digit number not in local catalog, fetch basic schedule metadata directly.
-        if cleaned.isdigit() and len(cleaned) == 5 and all(s.train_number != cleaned for s in summaries):
-            sched = await self._fetch_schedule(cleaned)
-            if sched:
-                sdata = sched.get("data") if isinstance(sched.get("data"), dict) else sched
-                tinfo = sdata.get("train") if isinstance(sdata.get("train"), dict) else sdata
-                src_obj = tinfo.get("source") if isinstance(tinfo.get("source"), dict) else {}
-                dst_obj = tinfo.get("destination") if isinstance(tinfo.get("destination"), dict) else {}
-                summaries.insert(
-                    0,
-                    TrainSummary(
-                        train_number=cleaned,
-                        train_name=str(tinfo.get("name") or tinfo.get("trainName") or f"Train {cleaned}"),
-                        train_type=str(tinfo.get("type") or tinfo.get("trainType") or "Express"),
-                        source_code=str(src_obj.get("code") or tinfo.get("sourceStationCode") or ""),
-                        source_name=str(src_obj.get("name") or ""),
-                        destination_code=str(dst_obj.get("code") or tinfo.get("destinationStationCode") or ""),
-                        destination_name=str(dst_obj.get("name") or ""),
-                        total_distance_km=_to_float(tinfo.get("distance"), 0.0),
-                        runs_on=list(tinfo.get("runDays") or []),
-                        is_featured=False,
-                    ),
-                )
-        return summaries[:limit]
+        # Query RailRadar's live all-India train search (24h cached) for any train name or number.
+        remote: list[TrainSummary] = []
+        if len(cleaned) >= 2:
+            cache_key = cleaned.lower()
+            cached = self.train_search_cache.get(cache_key)
+            if cached is not None:
+                remote = cached
+            else:
+                try:
+                    async with httpx.AsyncClient(timeout=self.timeout) as client:
+                        resp = await client.get(
+                            f"{self.base_url}/v1/trains/search",
+                            params={"q": cleaned},
+                            headers=self._headers(),
+                        )
+                        if resp.status_code == 200:
+                            payload = resp.json()
+                            raw_list = payload.get("data") if isinstance(payload, dict) else []
+                            if isinstance(raw_list, list):
+                                for item in raw_list:
+                                    if not isinstance(item, dict):
+                                        continue
+                                    num = str(item.get("number") or item.get("trainNumber") or "").strip()
+                                    if not num:
+                                        continue
+                                    run_days = [str(d).capitalize()[:3] for d in (item.get("runDays") or []) if d]
+                                    remote.append(
+                                        TrainSummary(
+                                            train_number=num,
+                                            train_name=str(item.get("name") or item.get("trainName") or f"Train {num}"),
+                                            train_type=str(item.get("type") or item.get("trainType") or "Express"),
+                                            source_code=str(item.get("source") or item.get("sourceCode") or ""),
+                                            source_name=str(item.get("sourceName") or ""),
+                                            destination_code=str(item.get("dest") or item.get("destinationCode") or ""),
+                                            destination_name=str(item.get("destName") or item.get("destination") or ""),
+                                            total_distance_km=_to_float(item.get("distance"), 0.0),
+                                            runs_on=run_days,
+                                            is_featured=False,
+                                        )
+                                    )
+                                if remote:
+                                    self.train_search_cache.set(cache_key, remote)
+                except (httpx.HTTPError, ValueError):
+                    remote = self.train_search_cache.get_stale(cache_key) or []
+
+        # Merge unique results (keep exact live RailRadar popularity matches right alongside local featured hits)
+        merged: list[TrainSummary] = []
+        seen: set[str] = set()
+        for item in (*summaries, *remote):
+            if item.train_number not in seen:
+                seen.add(item.train_number)
+                merged.append(item)
+            if len(merged) >= limit:
+                break
+        return merged[:limit]
 
     async def _fetch_schedule(self, train_number: str) -> dict[str, Any] | None:
         cached = self.route_cache.get(train_number)
