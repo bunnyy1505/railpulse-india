@@ -1,9 +1,10 @@
 /*
- * RailPulse India — Browser-Native LLM Voice Assistant (Web Speech API)
- * Zero external API keys or dependencies:
- *   - Speech-to-Text via SpeechRecognition (en-IN preferred, live interim transcript)
- *   - Auto-submits directly into Ask AI / multi-turn follow-up context on speech end
- *   - Text-to-Speech replies via speechSynthesis (Indian English voice preferred)
+ * RailPulse India — Multilingual Browser-Native Voice Assistant (EN / हिन्दी)
+ * Features:
+ *   - Language toggle: English (en-IN) <-> Hindi (hi-IN) for both STT & TTS
+ *   - Smart neural voice ranking (prefers Microsoft Natural / Online / Google voices over robotic OS defaults)
+ *   - Optional manual voice selector persisted in localStorage
+ *   - Railway pronunciation engine (reads 12952 digit-by-digit, expands Jn/PF/km/h/station codes)
  */
 (() => {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -15,42 +16,193 @@
   let activeInput = null;
   let listening = false;
   let voiceRepliesEnabled = localStorage.getItem("railpulse-voice-tts") !== "off";
+  let currentLang = localStorage.getItem("railpulse-voice-lang") === "hi" ? "hi" : "en";
+  let chosenVoiceURI = {
+    en: localStorage.getItem("railpulse-voice-uri-en") || "",
+    hi: localStorage.getItem("railpulse-voice-uri-hi") || "",
+  };
+
+  const STATION_PRONUNCIATION_EN = {
+    NDLS: "New Delhi",
+    MMCT: "Mumbai Central",
+    CSMT: "Mumbai C S M T",
+    BVI: "Borivali",
+    BRC: "Vadodara Junction",
+    RTM: "Ratlam Junction",
+    KOTA: "Kota Junction",
+    ST: "Surat",
+    HWH: "Howrah Junction",
+    CNB: "Kanpur Central",
+    PRYJ: "Prayagraj Junction",
+    DDU: "Deen Dayal Upadhyaya Junction",
+    BSB: "Varanasi Junction",
+    BPL: "Bhopal Junction",
+    NGP: "Nagpur Junction",
+    BZA: "Vijayawada Junction",
+    MAS: "Chennai Central",
+    SC: "Secunderabad Junction",
+    HYB: "Hyderabad",
+    SBC: "Bengaluru City",
+    VSKP: "Visakhapatnam",
+    BBS: "Bhubaneswar",
+    KGP: "Kharagpur Junction",
+    AGC: "Agra Cantt",
+    GWL: "Gwalior Junction",
+    VGLJ: "Jhansi Junction",
+    MTJ: "Mathura Junction",
+    RKMP: "Rani Kamalapati",
+    NAD: "Nagda Junction",
+    UJN: "Ujjain Junction",
+    INDB: "Indore Junction",
+  };
 
   function $(id) {
     return document.getElementById(id);
   }
 
-  function cleanForSpeech(text) {
-    return String(text || "")
+  function cleanForSpeech(text, lang) {
+    let out = String(text || "")
       .replace(/\*\*/g, "")
       .replace(/`/g, "")
+      .replace(/\([^)]*heuristic[^)]*\)/gi, "")
+      .replace(/\([^)]*ridge[^)]*\)/gi, "");
+
+    // Read 5-digit train numbers digit-by-digit ("1 2 9 5 2") instead of "twelve thousand nine hundred fifty-two".
+    out = out.replace(/\b(\d{5})\b/g, (num) => num.split("").join(" "));
+
+    if (lang === "hi") {
+      return out
+        .replace(/\s*→\s*/g, " से ")
+        .replace(/\bPF\s*(\d+)/gi, "प्लेटफॉर्म $1")
+        .replace(/\bIST\b/g, "")
+        .replace(/\bETA\b/gi, "अनुमानित समय")
+        .replace(/\bkm\/h\b/gi, "किलोमीटर प्रति घंटा")
+        .replace(/\bkm\b/gi, "किलोमीटर")
+        .replace(/\bmin(s|utes)?\b/gi, "मिनट")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    // English pronunciation cleanup
+    out = out
       .replace(/\s*→\s*/g, " to ")
-      .replace(/\bPF\s+(\d+)/gi, "Platform $1")
-      .replace(/\bIST\b/g, "I S T")
-      .replace(/\s+/g, " ")
-      .trim();
+      .replace(/\bPF\s*(\d+)/gi, "Platform $1")
+      .replace(/\bJn\.?\b/g, "Junction")
+      .replace(/\bStn\.?\b/g, "Station")
+      .replace(/\bkm\/h\b/gi, "kilometers per hour")
+      .replace(/\bkmph\b/gi, "kilometers per hour")
+      .replace(/\bkm\b/gi, "kilometers")
+      .replace(/\bETA\b/gi, "estimated arrival")
+      .replace(/\bTBD\b/gi, "to be announced")
+      .replace(/\bIST\b/g, "")
+      .replace(/\bmin\b/gi, "minutes")
+      .replace(/\b(\d+)\s*h\s*(\d+)\s*m\b/gi, "$1 hours $2 minutes")
+      .replace(/\+(\d+)m\b/g, "$1 minutes late")
+      .replace(/\b(\d{2}):(\d{2})\b/g, (_, hh, mm) => {
+        const h = parseInt(hh, 10);
+        const period = h >= 12 ? "PM" : "AM";
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        return mm === "00" ? `${h12} ${period}` : `${h12}:${mm} ${period}`;
+      });
+
+    // Replace bare uppercase station codes with full spoken names
+    out = out.replace(/\b([A-Z]{2,4})\b/g, (code) => STATION_PRONUNCIATION_EN[code] || code);
+    // Remove duplicate "(New Delhi)" right after "New Delhi"
+    out = out.replace(/\b([A-Za-z ]{3,28})\s*\(\s*\1\s*\)/gi, "$1");
+    return out.replace(/\s+/g, " ").trim();
   }
 
-  function pickPreferredVoice() {
-    if (!HAS_TTS) return null;
+  function scoreVoice(voice, lang) {
+    const name = (voice.name || "").toLowerCase();
+    const vlang = (voice.lang || "").toLowerCase();
+    let score = 0;
+
+    if (lang === "hi") {
+      if (vlang === "hi-in") score += 100;
+      else if (vlang.startsWith("hi")) score += 80;
+      else return -100;
+    } else {
+      if (vlang === "en-in") score += 95;
+      else if (vlang === "en-gb") score += 62;
+      else if (vlang === "en-us") score += 55;
+      else if (vlang.startsWith("en-")) score += 40;
+      else return -100;
+    }
+
+    // Strongly prefer neural / natural / Google voices over robotic local OS defaults
+    if (name.includes("natural")) score += 65;
+    if (name.includes("online")) score += 45;
+    if (name.includes("neural")) score += 45;
+    if (name.includes("swara") || name.includes("neerja") || name.includes("madhur") || name.includes("prabhat")) score += 35;
+    if (name.includes("google")) score += 40;
+    if (name.includes("enhanced") || name.includes("premium") || name.includes("siri")) score += 35;
+    if (name.includes("aria") || name.includes("jenny") || name.includes("sonia")) score += 25;
+
+    // Penalize legacy robotic desktop voices
+    if (name.includes("david") || name.includes("mark") || name.includes("zira") || name.includes("espeak")) score -= 35;
+    if (name.includes("compact")) score -= 25;
+
+    return score;
+  }
+
+  function getRankedVoices(lang) {
+    if (!HAS_TTS) return [];
     const voices = window.speechSynthesis.getVoices() || [];
-    return (
-      voices.find((v) => v.lang && v.lang.toLowerCase() === "en-in") ||
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en-")) ||
-      voices[0] ||
-      null
-    );
+    return voices
+      .map((v) => ({ v, score: scoreVoice(v, lang) }))
+      .filter((item) => item.score > -50)
+      .sort((a, b) => b.score - a.score)
+      .map((item) => item.v);
+  }
+
+  function pickPreferredVoice(lang) {
+    const ranked = getRankedVoices(lang);
+    const savedUri = chosenVoiceURI[lang];
+    if (savedUri) {
+      const exact = ranked.find((v) => v.voiceURI === savedUri);
+      if (exact) return exact;
+    }
+    return ranked[0] || null;
+  }
+
+  function populateVoiceSelector() {
+    const select = $("voice-select");
+    if (!select || !HAS_TTS) return;
+    const ranked = getRankedVoices(currentLang);
+    select.replaceChildren();
+
+    if (!ranked.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = currentLang === "hi" ? "Default Hindi" : "Default English";
+      select.appendChild(opt);
+      return;
+    }
+
+    const active = pickPreferredVoice(currentLang);
+    ranked.slice(0, 12).forEach((v) => {
+      const opt = document.createElement("option");
+      opt.value = v.voiceURI;
+      const cleanName = v.name
+        .replace(/^Microsoft\s+/i, "")
+        .replace(/\s*-\s*English\s*\([^)]+\)/i, "")
+        .replace(/\s*-\s*Hindi\s*\([^)]+\)/i, "")
+        .replace(/\(Natural\)/i, "★");
+      opt.textContent = `${cleanName} (${v.lang})`;
+      if (active && v.voiceURI === active.voiceURI) opt.selected = true;
+      select.appendChild(opt);
+    });
   }
 
   function setSpeakingUI(speaking) {
     const stopBtn = $("voice-stop-btn");
-    if (stopBtn) stopBtn.classList.toggle("hidden", !speaking);
+    if (stopBtn) stopBtn.classList.toggle("hidden", !speaking && !listening);
     const pill = $("voice-status-bar");
     if (pill && !listening) {
       if (speaking) {
         pill.classList.remove("hidden");
         pill.classList.add("speaking");
-        $("voice-status-text").textContent = "Speaking reply…";
+        $("voice-status-text").textContent = currentLang === "hi" ? "उत्तर सुनाया जा रहा है…" : "Speaking reply…";
       } else {
         pill.classList.add("hidden");
         pill.classList.remove("speaking");
@@ -69,19 +221,21 @@
     setSpeakingUI(false);
   }
 
-  function speak(text) {
+  function speak(text, langOverride) {
     if (!HAS_TTS || !voiceRepliesEnabled || !text) return;
+    const lang = langOverride || currentLang;
     stopSpeaking();
     try {
-      const utter = new SpeechSynthesisUtterance(cleanForSpeech(text));
-      const voice = pickPreferredVoice();
+      const utter = new SpeechSynthesisUtterance(cleanForSpeech(text, lang));
+      const voice = pickPreferredVoice(lang);
       if (voice) {
         utter.voice = voice;
         utter.lang = voice.lang;
       } else {
-        utter.lang = "en-IN";
+        utter.lang = lang === "hi" ? "hi-IN" : "en-IN";
       }
-      utter.rate = 1.02;
+      // Slightly measured pace dramatically improves Indian station & number clarity
+      utter.rate = lang === "hi" ? 0.94 : 0.93;
       utter.pitch = 1.0;
       utter.onstart = () => setSpeakingUI(true);
       utter.onend = () => setSpeakingUI(false);
@@ -101,6 +255,8 @@
       bar.classList.toggle("listening", on);
       bar.classList.remove("speaking");
     }
+    const stopBtn = $("voice-stop-btn");
+    if (stopBtn) stopBtn.classList.toggle("hidden", !on);
     if (txt && labelText) txt.textContent = labelText;
 
     document.querySelectorAll(".voice-mic-btn").forEach((btn) => {
@@ -131,7 +287,6 @@
       return;
     }
 
-    // Clicking the active mic again stops recording.
     if (listening && activeBtn === btn) {
       stopListening();
       return;
@@ -144,7 +299,7 @@
     activeInput = targetInput;
 
     recognition = new SpeechRecognition();
-    recognition.lang = "en-IN";
+    recognition.lang = currentLang === "hi" ? "hi-IN" : "en-IN";
     recognition.interimResults = true;
     recognition.continuous = false;
     recognition.maxAlternatives = 1;
@@ -152,7 +307,10 @@
     let finalText = "";
 
     recognition.onstart = () => {
-      setListeningUI(true, "Listening… speak your train question");
+      setListeningUI(
+        true,
+        currentLang === "hi" ? "सुन रहा हूँ… अपना प्रश्न बोलें" : "Listening… speak your train question"
+      );
     };
 
     recognition.onresult = (event) => {
@@ -199,6 +357,36 @@
     }
   }
 
+  function updateLanguageUI() {
+    const enBtn = $("lang-en-btn");
+    const hiBtn = $("lang-hi-btn");
+    if (enBtn) enBtn.classList.toggle("active", currentLang === "en");
+    if (hiBtn) hiBtn.classList.toggle("active", currentLang === "hi");
+
+    const askInput = $("ask-input");
+    if (askInput) {
+      askInput.placeholder =
+        currentLang === "hi"
+          ? 'पूछें या बोलें — जैसे "12952 अभी कहाँ है?"'
+          : 'Ask or speak — e.g. "Will 12952 reach Vadodara on time?"';
+    }
+    const followInput = $("ai-followup-input");
+    if (followInput) {
+      followInput.placeholder =
+        currentLang === "hi"
+          ? "इस ट्रेन के बारे में अगला प्रश्न पूछें…"
+          : "Type or speak a follow-up question…";
+    }
+    populateVoiceSelector();
+  }
+
+  function setLanguage(lang) {
+    currentLang = lang === "hi" ? "hi" : "en";
+    localStorage.setItem("railpulse-voice-lang", currentLang);
+    stopSpeaking();
+    updateLanguageUI();
+  }
+
   function updateTtsToggleUI() {
     const btn = $("voice-tts-toggle");
     if (!btn) return;
@@ -242,6 +430,19 @@
       });
     }
 
+    const enBtn = $("lang-en-btn");
+    const hiBtn = $("lang-hi-btn");
+    if (enBtn) enBtn.addEventListener("click", () => setLanguage("en"));
+    if (hiBtn) hiBtn.addEventListener("click", () => setLanguage("hi"));
+
+    const select = $("voice-select");
+    if (select) {
+      select.addEventListener("change", () => {
+        chosenVoiceURI[currentLang] = select.value;
+        localStorage.setItem(`railpulse-voice-uri-${currentLang}`, select.value);
+      });
+    }
+
     const ttsToggle = $("voice-tts-toggle");
     if (ttsToggle) {
       if (!HAS_TTS) {
@@ -265,9 +466,15 @@
       });
     }
 
-    // Preload voices cleanly on browsers that populate them asynchronously
-    if (HAS_TTS && typeof window.speechSynthesis.getVoices === "function") {
-      window.speechSynthesis.getVoices();
+    if (HAS_TTS) {
+      updateLanguageUI();
+      if ("onvoiceschanged" in window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = populateVoiceSelector;
+      }
+      // Retry shortly for browsers that populate neural voices asynchronously
+      setTimeout(populateVoiceSelector, 400);
+    } else {
+      updateLanguageUI();
     }
   }
 
@@ -275,6 +482,8 @@
     speak,
     stopSpeaking,
     isVoiceEnabled: () => voiceRepliesEnabled,
+    getLanguage: () => currentLang,
+    setLanguage,
     supportsSpeech: HAS_STT,
   };
 

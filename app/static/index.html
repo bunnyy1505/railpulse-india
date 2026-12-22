@@ -260,6 +260,10 @@
         <div class="quick-row">
           <span class="quick-label">Quick Routes</span>
           <div id="popular-chips" class="chip-list"></div>
+          <div class="lang-switch" role="group" aria-label="Assistant language">
+            <button id="lang-en-btn" class="lang-btn active" type="button">EN</button>
+            <button id="lang-hi-btn" class="lang-btn" type="button">हिन्दी</button>
+          </div>
         </div>
       </div>
     </section>
@@ -289,6 +293,7 @@
         <span class="ai-chip">AI Assistant</span>
         <div class="ai-head-right">
           <span id="ai-answer-meta" class="muted-sm"></span>
+          <select id="voice-select" class="voice-select" aria-label="Choose voice" title="Choose preferred speaking voice"></select>
           <button id="voice-tts-toggle" class="mini-btn-3d icon-label voice-tts-btn" type="button" title="Spoken replies ON" aria-pressed="true">
             <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>

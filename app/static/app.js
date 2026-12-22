@@ -240,6 +240,7 @@
     hideError();
     $("loading-state").classList.remove("hidden");
     try {
+      const lang = window.RailPulseVoice ? window.RailPulseVoice.getLanguage() : "en";
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -247,6 +248,7 @@
           question: cleaned,
           train_number: state.currentTrain || null,
           history: state.chatHistory.slice(-6),
+          language: lang,
         }),
       });
       const data = await res.json();
