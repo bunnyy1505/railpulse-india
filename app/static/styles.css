@@ -798,6 +798,70 @@ input[type="text"]::placeholder {
   margin-top: 0.8rem;
 }
 
+.ai-suggestions,
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.72rem;
+}
+
+.ai-sugg-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-right: 0.15rem;
+}
+
+.ai-train-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 0.77rem;
+  font-weight: 700;
+  padding: 0.34rem 0.72rem;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--border-strong);
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+}
+
+.ai-train-pill:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.ai-train-pill .pill-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.ai-action-chip {
+  border: 1px solid rgba(13, 148, 136, 0.3);
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.28rem 0.68rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.ai-action-chip:hover {
+  background: rgba(13, 148, 136, 0.22);
+  transform: translateY(-1px);
+}
+
 .followup-chip {
   border: 1px solid rgba(13, 148, 136, 0.35);
   background: var(--teal-soft);

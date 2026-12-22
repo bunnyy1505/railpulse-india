@@ -264,6 +264,8 @@
       $("ai-answer-text").textContent = data.answer;
       $("ai-answer-meta").textContent = `Intent: ${data.intent} · ${data.answer_source}`;
       renderChatThread();
+      renderAiSuggestions(data.suggestions || []);
+      renderAiQuickActions(data.live_status || null);
       renderFollowUps(data.follow_ups || []);
       $("ask-input").value = "";
 
@@ -298,6 +300,56 @@
       thread.appendChild(el("div", `chat-bubble ${turn.role}`, turn.content));
     }
     thread.scrollTop = thread.scrollHeight;
+  }
+
+  function renderAiSuggestions(suggestions) {
+    const wrap = $("ai-suggestions");
+    if (!wrap) return;
+    wrap.replaceChildren();
+    if (!suggestions || !suggestions.length) {
+      wrap.classList.add("hidden");
+      return;
+    }
+    wrap.classList.remove("hidden");
+    wrap.appendChild(el("span", "ai-sugg-label", "Similar trains:"));
+    for (const s of suggestions) {
+      const btn = el("button", "ai-train-pill");
+      btn.type = "button";
+      btn.appendChild(el("span", "pill-num", s.train_number));
+      const shortRoute = s.source_code && s.destination_code ? ` · ${s.source_code}→${s.destination_code}` : "";
+      btn.appendChild(el("span", "", `${s.train_name}${shortRoute}`));
+      btn.addEventListener("click", () => {
+        submitAskQuestion(`Status of ${s.train_number} ${s.train_name}`);
+      });
+      wrap.appendChild(btn);
+    }
+  }
+
+  function renderAiQuickActions(live) {
+    const wrap = $("ai-actions");
+    if (!wrap) return;
+    wrap.replaceChildren();
+    if (!live) {
+      wrap.classList.add("hidden");
+      return;
+    }
+    const actions = [
+      { label: "Live Ticket", target: "ticket-card" },
+      { label: "Corridor Map", target: "map-card" },
+      { label: "Coach Position", target: "coach-card" },
+      { label: "Route Stops", target: "timeline-list" },
+    ];
+    let added = 0;
+    for (const act of actions) {
+      const node = $(act.target);
+      if (!node || node.classList.contains("hidden")) continue;
+      const chip = el("button", "ai-action-chip", act.label);
+      chip.type = "button";
+      chip.addEventListener("click", () => node.scrollIntoView({ behavior: "smooth", block: "center" }));
+      wrap.appendChild(chip);
+      added++;
+    }
+    wrap.classList.toggle("hidden", added === 0);
   }
 
   function renderFollowUps(items) {
@@ -1123,6 +1175,10 @@
       clearBtn.addEventListener("click", () => {
         state.chatHistory = [];
         $("ai-thread").replaceChildren();
+        $("ai-suggestions").replaceChildren();
+        $("ai-suggestions").classList.add("hidden");
+        $("ai-actions").replaceChildren();
+        $("ai-actions").classList.add("hidden");
         $("ai-followups").replaceChildren();
         $("ai-answer-card").classList.add("hidden");
       });

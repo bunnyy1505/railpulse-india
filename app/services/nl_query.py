@@ -54,7 +54,9 @@ HINDI_TRAIN_TERMS: tuple[tuple[str, str], ...] = (
 # Filler words stripped before calling live train-name search.
 CONVERSATIONAL_STOPWORDS: set[str] = {
     "where", "is", "are", "was", "were", "the", "a", "an", "of", "for", "at", "in", "on", "to", "from",
-    "tell", "me", "about", "status", "live", "running", "current", "position", "location", "train",
+    "which", "who", "whom", "whose", "why", "there", "here", "does", "coming", "leaving", "departing",
+    "depart", "stopped", "halted", "number", "no", "name", "status", "live", "running", "current",
+    "tell", "me", "about", "position", "location", "train", "trains", "expected", "scheduled",
     "right", "now", "today", "please", "plz", "can", "you", "check", "find", "show", "get", "track",
     "will", "when", "what", "time", "reach", "arrive", "arrival", "eta", "late", "delay", "delayed",
     "on", "punctual", "forecast", "predict", "catch", "up", "recover", "any", "route", "stops",
