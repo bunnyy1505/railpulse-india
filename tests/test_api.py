@@ -33,6 +33,12 @@ class TestRailPulseAPI(unittest.TestCase):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("RailPulse", resp.text)
+        self.assertIn("hero-3d-canvas", resp.text)
+
+    def test_threejs_scene_asset_served(self) -> None:
+        resp = self.client.get("/static/train3d.js")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("THREE.WebGLRenderer", resp.text)
 
     def test_search_and_live_status(self) -> None:
         search = self.client.get("/api/trains/search", params={"q": "rajdhani"})
