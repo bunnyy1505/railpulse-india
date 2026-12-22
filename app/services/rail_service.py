@@ -11,8 +11,8 @@ from __future__ import annotations
 import asyncio
 
 from app.config import Settings
-from app.data.stations import resolve_station_code
-from app.models import BetweenStationsResponse, TrainLiveStatus, TrainRunState, TrainSummary
+from app.data.stations import resolve_station_code, search_stations as search_local_stations
+from app.models import BetweenStationsResponse, StationOption, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import LiveRailProvider, ProviderError
 from app.providers.demo import DemoRailProvider
 from app.providers.railradar import RailRadarProvider
@@ -90,6 +90,28 @@ class RailService:
 
     async def search_trains(self, query: str, limit: int = 10) -> list[TrainSummary]:
         return await self.primary_provider.search_trains(query, limit=limit)
+
+    async def search_stations(self, query: str, limit: int = 8) -> list[StationOption]:
+        local = [StationOption(code=m.code, name=m.name, state=m.state) for m in search_local_stations(query, limit=limit)]
+        cleaned = query.strip()
+        if len(cleaned) < 2:
+            return local[:limit]
+        # Query live all-India station directory (24h cached) and merge unique matches.
+        try:
+            remote = await self.primary_provider.search_stations(cleaned, limit=limit)
+        except ProviderError:
+            remote = []
+        if not remote:
+            return local[:limit]
+        merged: list[StationOption] = []
+        seen: set[str] = set()
+        for item in (*local, *remote):
+            if item.code not in seen:
+                seen.add(item.code)
+                merged.append(item)
+            if len(merged) >= limit:
+                break
+        return merged
 
     async def find_trains_between(
         self,

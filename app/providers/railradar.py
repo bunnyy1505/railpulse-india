@@ -20,6 +20,7 @@ from app.data.trains_catalog import TRAIN_BY_NUMBER, search_catalog
 from app.models import (
     BetweenStationsResponse,
     BetweenTrainItem,
+    StationOption,
     StationStatus,
     StationStop,
     TrainLiveStatus,
@@ -108,6 +109,12 @@ class RailRadarProvider(LiveRailProvider):
             ttl_seconds=3600,
             stale_ttl_seconds=86400,
             max_size=256,
+        )
+        # Cache all-India station autocomplete queries for 24 hours.
+        self.station_cache: TTLCache[list[StationOption]] = TTLCache(
+            ttl_seconds=86400,
+            stale_ttl_seconds=86400,
+            max_size=512,
         )
 
     def _headers(self) -> dict[str, str]:
@@ -488,6 +495,43 @@ class RailRadarProvider(LiveRailProvider):
             is_demo=False,
             stops=stops,
         )
+
+    async def search_stations(self, query: str, limit: int = 8) -> list[StationOption]:
+        cleaned = query.strip()
+        if len(cleaned) < 2 or not self.api_key:
+            return []
+        cache_key = cleaned.lower()
+        cached = self.station_cache.get(cache_key)
+        if cached is not None:
+            return cached[:limit]
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.get(
+                    f"{self.base_url}/v1/stations/search",
+                    params={"q": cleaned},
+                    headers=self._headers(),
+                )
+                if resp.status_code != 200:
+                    return []
+                payload = resp.json()
+        except (httpx.HTTPError, ValueError):
+            return []
+
+        raw = payload.get("data") if isinstance(payload, dict) else []
+        if not isinstance(raw, list):
+            return []
+        options: list[StationOption] = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            code = str(item.get("code") or "").strip().upper()
+            name = str(item.get("name") or code).strip()
+            if not code:
+                continue
+            options.append(StationOption(code=code, name=name, state=str(item.get("city") or "")))
+        if options:
+            self.station_cache.set(cache_key, options)
+        return options[:limit]
 
     async def find_trains_between(
         self,

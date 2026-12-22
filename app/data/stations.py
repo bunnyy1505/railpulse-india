@@ -124,9 +124,36 @@ def search_stations(query: str, limit: int = 8) -> list[StationInfo]:
     return [info for _, info in scored[:limit]]
 
 
+# Canonical primary hub per major metro so typing a city name resolves to its busiest junction.
+_CITY_PRIMARY_HUB: dict[str, str] = {
+    "delhi": "NDLS",
+    "new delhi": "NDLS",
+    "mumbai": "MMCT",
+    "bombay": "MMCT",
+    "chennai": "MAS",
+    "madras": "MAS",
+    "hyderabad": "SC",
+    "secunderabad": "SC",
+    "bangalore": "SBC",
+    "bengaluru": "SBC",
+    "kolkata": "HWH",
+    "calcutta": "HWH",
+    "howrah": "HWH",
+    "varanasi": "BSB",
+    "banaras": "BSB",
+    "vizag": "VSKP",
+    "visakhapatnam": "VSKP",
+    "vijayawada": "BZA",
+    "bhopal": "BPL",
+}
+
+
 def resolve_station_code(raw: str) -> str:
     """Resolve user input (code or city/name) to an uppercase station code."""
     cleaned = raw.strip()
+    lower = cleaned.lower()
+    if lower in _CITY_PRIMARY_HUB:
+        return _CITY_PRIMARY_HUB[lower]
     upper = cleaned.upper()
     if upper in STATION_INDEX:
         return upper

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from app.models import BetweenStationsResponse, DelaySeverity, TrainLiveStatus, TrainSummary
+from app.models import BetweenStationsResponse, DelaySeverity, StationOption, TrainLiveStatus, TrainSummary
 
 
 class ProviderError(Exception):
@@ -46,6 +46,10 @@ class LiveRailProvider(ABC):
     @abstractmethod
     async def get_live_status(self, train_number: str, journey_date: str | None = None) -> TrainLiveStatus:
         """Fetch live running status for a 5-digit train number and optional YYYY-MM-DD journey date."""
+
+    async def search_stations(self, query: str, limit: int = 8) -> list[StationOption]:
+        """Optional: live station search across all Indian Railways junctions."""
+        return []
 
     async def find_trains_between(
         self,

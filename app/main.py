@@ -93,8 +93,7 @@ def create_app() -> FastAPI:
         q: str = Query(default="", max_length=60, description="Station code, name, or city"),
         limit: int = Query(default=8, ge=1, le=20),
     ) -> StationSearchResponse:
-        matches = search_stations(q, limit=limit)
-        options = [StationOption(code=m.code, name=m.name, state=m.state) for m in matches]
+        options = await rail_service.search_stations(q, limit=limit)
         return StationSearchResponse(query=q, count=len(options), results=options)
 
     @app.get("/api/trains/between", response_model=BetweenStationsResponse, tags=["Trains"])
