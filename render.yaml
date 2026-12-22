@@ -12,11 +12,11 @@ services:
       - key: ENABLE_TELEMETRY
         value: "true"
       - key: CACHE_TTL_SECONDS
-        value: "3600"
+        value: "120"
       - key: CACHE_NOT_STARTED_TTL_SECONDS
-        value: "3600"
+        value: "600"
       - key: MIN_REFRESH_COOLDOWN_SECONDS
-        value: "20"
+        value: "30"
       - key: RAILRADAR_API_KEY
         sync: false
       - key: RAPIDAPI_KEY

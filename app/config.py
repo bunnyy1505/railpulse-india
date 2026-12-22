@@ -107,10 +107,10 @@ class Settings:
         default_factory=lambda: _parse_bool(os.getenv("ALLOW_DEMO_FALLBACK"), True)
     )
 
-    # Adaptive caching (optimized for free-tier API quotas & on-demand tracking)
-    cache_ttl_seconds: int = field(default_factory=lambda: _parse_int(os.getenv("CACHE_TTL_SECONDS"), 3600))
+    # Adaptive caching (fresh 2-min live tracking while protecting free-tier API quotas)
+    cache_ttl_seconds: int = field(default_factory=lambda: _parse_int(os.getenv("CACHE_TTL_SECONDS"), 120))
     cache_not_started_ttl_seconds: int = field(
-        default_factory=lambda: _parse_int(os.getenv("CACHE_NOT_STARTED_TTL_SECONDS"), 3600)
+        default_factory=lambda: _parse_int(os.getenv("CACHE_NOT_STARTED_TTL_SECONDS"), 600)
     )
     cache_arrived_ttl_seconds: int = field(
         default_factory=lambda: _parse_int(os.getenv("CACHE_ARRIVED_TTL_SECONDS"), 3600)
@@ -122,7 +122,7 @@ class Settings:
         default_factory=lambda: _parse_int(os.getenv("STALE_IF_ERROR_TTL_SECONDS"), 600)
     )
     min_refresh_cooldown_seconds: int = field(
-        default_factory=lambda: _parse_int(os.getenv("MIN_REFRESH_COOLDOWN_SECONDS"), 20)
+        default_factory=lambda: _parse_int(os.getenv("MIN_REFRESH_COOLDOWN_SECONDS"), 30)
     )
 
     # Telemetry (SQLite snapshot log for training delay prediction models)
