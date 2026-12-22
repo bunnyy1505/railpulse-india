@@ -22,19 +22,19 @@ COACH_CODE_RE = re.compile(r"\b(ENG|LPR|SLR|VP|PC|H[1-9]|A[1-9]|B(?:1[0-9]|[1-9]
 
 def detect_intent(question: str) -> str:
     q = question.lower()
-    if any(w in q for w in ("platform", "pf ")):
+    if any(w in q for w in ("platform", "pf ", "प्लेटफॉर्म", "प्लेटफार्म")):
         return "platform"
-    if any(w in q for w in ("coach", "bogie", "rake", "formation", "engine position")):
+    if any(w in q for w in ("coach", "bogie", "rake", "formation", "engine position", "कोच", "डिब्बा", "बोगी")):
         return "coach"
-    if any(w in q for w in ("speed", "how fast", "km/h", "kmph")):
+    if any(w in q for w in ("speed", "how fast", "km/h", "kmph", "रफ्तार", "स्पीड", "कितनी तेज")):
         return "speed"
-    if any(w in q for w in ("reach", "eta", "arrive", "arrival", "what time", "when will")):
+    if any(w in q for w in ("reach", "eta", "arrive", "arrival", "what time", "when will", "पहुंच", "पहुँच", "कब")):
         return "eta"
-    if any(w in q for w in ("late", "delay", "on time", "punctual", "forecast", "predict", "catch up", "recover")):
+    if any(w in q for w in ("late", "delay", "on time", "punctual", "forecast", "predict", "catch up", "recover", "लेट", "देरी", "समय पर")):
         return "delay"
-    if any(w in q for w in ("route", "stops", "schedule", "timetable", "stations", "halt")):
+    if any(w in q for w in ("route", "stops", "schedule", "timetable", "stations", "halt", "स्टॉप", "रूट", "स्टेशन")):
         return "route"
-    if any(w in q for w in ("list", "which train", "trains between", "find train", "search")):
+    if any(w in q for w in ("list", "which train", "trains between", "find train", "search", "कौन सी ट्रेन")):
         return "search"
     return "status"
 
@@ -61,6 +61,73 @@ def load_manual_follow_ups() -> list[str]:
     except (OSError, ValueError):
         return []
     return []
+
+
+def _build_hindi_answer(
+    intent: str,
+    status: TrainLiveStatus,
+    station_code: str | None,
+    question: str = "",
+) -> str:
+    target_stop = next((s for s in status.stops if s.station_code == station_code), None) if station_code else None
+    num = status.train_number
+    name = status.train_name
+
+    if intent == "platform":
+        stop = target_stop or next((s for s in status.stops if s.station_code == status.next_station_code), None)
+        if stop:
+            pf = stop.platform or "अभी तय नहीं"
+            return f"ट्रेन {num} ({name}) {stop.station_name} पर प्लेटफॉर्म {pf} पर आने की संभावना है।"
+        return f"ट्रेन {num} ({name}) की प्लेटफॉर्म जानकारी अभी उपलब्ध नहीं है।"
+
+    if intent == "coach":
+        if not status.coach_position:
+            return f"ट्रेन {num} की कोच स्थिति अभी उपलब्ध नहीं है।"
+        coaches = [c.strip().upper() for c in status.coach_position.split("-") if c.strip()]
+        cm = COACH_CODE_RE.search(question)
+        if cm:
+            wanted = cm.group(1).upper()
+            if wanted in coaches:
+                pos = coaches.index(wanted) + 1
+                return f"ट्रेन {num} में कोच {wanted} इंजन से {pos}वें स्थान पर है (कुल {len(coaches)} कोच)।"
+        return f"ट्रेन {num} में इंजन से कुल {len(coaches)} कोच हैं: {status.coach_position}।"
+
+    if intent == "speed":
+        if status.average_speed_kmph > 0:
+            return f"ट्रेन {num} अभी लगभग {status.average_speed_kmph:.0f} किलोमीटर प्रति घंटे की रफ्तार से चल रही है।"
+        return f"ट्रेन {num} की लाइव रफ्तार अभी उपलब्ध नहीं है।"
+
+    if status.run_state == TrainRunState.NOT_STARTED:
+        return f"ट्रेन {num} ({name}) अभी शुरू नहीं हुई है। यह {status.source_name} से तय समय पर रवाना होगी।"
+    if status.run_state == TrainRunState.ARRIVED:
+        return f"ट्रेन {num} ({name}) अपने गंतव्य {status.destination_name} पहुँच चुकी है।"
+
+    if intent == "eta" and target_stop:
+        eta = target_stop.expected_arrival or target_stop.expected_departure or "--"
+        delay_txt = f"लगभग {target_stop.delay_minutes} मिनट देरी से" if target_stop.delay_minutes > 5 else "समय पर"
+        return f"ट्रेन {num} {target_stop.station_name} लगभग {eta} बजे पहुँचेगी ({delay_txt})।"
+
+    if intent == "delay":
+        cur_txt = f"{status.current_delay_minutes} मिनट देरी से चल रही है" if status.current_delay_minutes > 5 else "समय पर चल रही है"
+        pred = status.prediction
+        if pred:
+            return (
+                f"ट्रेन {num} अभी {cur_txt}। अनुमान है कि यह {status.destination_name} पर "
+                f"लगभग {pred.predicted_final_delay_minutes} मिनट देरी से पहुँचेगी।"
+            )
+        return f"ट्रेन {num} अभी {cur_txt}।"
+
+    if intent == "route":
+        stops_list = ", ".join(s.station_name for s in status.stops[:8])
+        return f"ट्रेन {num} के मुख्य स्टॉप हैं: {stops_list}। यात्रा {status.progress_pct:.0f}% पूरी हो चुकी है।"
+
+    delay_txt = f"{status.current_delay_minutes} मिनट लेट है।" if status.current_delay_minutes > 5 else "समय पर चल रही है।"
+    nxt_txt = (
+        f" अगला स्टॉप {status.next_station_name} है, अनुमानित समय {status.next_station_eta} बजे।"
+        if status.next_station_name and status.next_station_eta
+        else ""
+    )
+    return f"ट्रेन {num} अभी {status.current_station_name or status.source_name} के पास है और {delay_txt}{nxt_txt}"
 
 
 def _build_deterministic_answer(
@@ -186,8 +253,10 @@ class NaturalLanguageQueryService:
         journey_date: str | None = None,
         train_number: str | None = None,
         history: list[AskHistoryTurn] | None = None,
+        language: str = "en",
     ) -> AskResponse:
         cleaned = question.strip()
+        lang = "hi" if language == "hi" else "en"
         turns = (history or [])[-6:]
         intent = detect_intent(cleaned)
 
@@ -213,13 +282,18 @@ class NaturalLanguageQueryService:
             matched_number = suggestions[0].train_number
 
         if not matched_number:
+            msg = (
+                "कृपया 5 अंकों की ट्रेन संख्या (जैसे 12952 या 22436) या ट्रेन का नाम बताएं।"
+                if lang == "hi"
+                else (
+                    "I couldn't pinpoint a specific train from that message. Try mentioning a 5-digit train number "
+                    "(like 12952 or 22436) or a train/route name such as 'Mumbai Rajdhani' or 'Vande Bharat'."
+                )
+            )
             return AskResponse(
                 question=cleaned,
                 intent="search",
-                answer=(
-                    "I couldn't pinpoint a specific train from that message. Try mentioning a 5-digit train number "
-                    "(like 12952 or 22436) or a train/route name such as 'Mumbai Rajdhani' or 'Vande Bharat'."
-                ),
+                answer=msg,
                 answer_source="deterministic",
                 suggestions=await self.rail_service.search_trains("", limit=4),
                 follow_ups=load_manual_follow_ups(),
@@ -238,10 +312,14 @@ class NaturalLanguageQueryService:
             )
 
         station_code = find_mentioned_station(cleaned, live)
-        deterministic = _build_deterministic_answer(intent, live, station_code, question=cleaned)
+        deterministic = (
+            _build_hindi_answer(intent, live, station_code, question=cleaned)
+            if lang == "hi"
+            else _build_deterministic_answer(intent, live, station_code, question=cleaned)
+        )
         follow_ups = load_manual_follow_ups()
 
-        llm_answer, llm_source = await self._maybe_enhance_with_llm(cleaned, intent, live, station_code, turns)
+        llm_answer, llm_source = await self._maybe_enhance_with_llm(cleaned, intent, live, station_code, turns, lang)
         if llm_answer:
             return AskResponse(
                 question=cleaned,
@@ -274,6 +352,7 @@ class NaturalLanguageQueryService:
         live: TrainLiveStatus,
         station_code: str | None,
         history: list[AskHistoryTurn],
+        language: str = "en",
     ) -> tuple[str | None, str]:
         provider = self.settings.active_llm_name
         if provider == "none":
@@ -310,9 +389,15 @@ class NaturalLanguageQueryService:
             ],
         }
         history_block = "\n".join(f"{t.role.capitalize()}: {t.content}" for t in history)
+        lang_rule = (
+            "Respond strictly in natural, clear Hindi (Devanagari script). Write station names clearly and keep numbers easy to read aloud. "
+            if language == "hi"
+            else "Respond in natural, conversational Indian English suitable for reading aloud (avoid markdown bold or arrows). "
+        )
         prompt = (
-            "You are RailPulse India's concise railway assistant. "
-            "Answer the user's question (taking prior conversation context into account for follow-ups) "
+            "You are RailPulse India's concise railway voice assistant. "
+            + lang_rule
+            + "Answer the user's question (taking prior conversation context into account for follow-ups) "
             "in 2-3 clear sentences strictly using the live JSON data below. "
             "Do not invent facts. Mention clearly if is_demo is true that data is simulated.\n\n"
             f"Intent: {intent}\n"

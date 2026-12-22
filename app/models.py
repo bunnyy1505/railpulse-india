@@ -179,6 +179,7 @@ class AskRequest(BaseModel):
     journey_date: str | None = None
     train_number: str | None = Field(default=None, description="Active train context for follow-up questions")
     history: list[AskHistoryTurn] = Field(default_factory=list, description="Recent conversation turns")
+    language: str = Field(default="en", pattern="^(en|hi)$", description="Response language: 'en' or 'hi'")
 
 
 class AskResponse(BaseModel):

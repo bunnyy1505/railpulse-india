@@ -143,6 +143,7 @@ def create_app() -> FastAPI:
             journey_date=payload.journey_date,
             train_number=payload.train_number,
             history=payload.history,
+            language=payload.language,
         )
 
     @app.exception_handler(Exception)

@@ -56,6 +56,19 @@ class TestAskFollowUps(unittest.TestCase):
         self.assertEqual(body["intent"], "coach")
         self.assertIn("B1", body["answer"])
 
+    def test_hindi_language_response(self) -> None:
+        resp = self.client.post(
+            "/api/ask",
+            json={
+                "question": "ट्रेन 12952 अभी कहाँ है?",
+                "language": "hi",
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertEqual(body["matched_train_number"], "12952")
+        self.assertIn("ट्रेन 12952", body["answer"])
+
     def test_default_live_cache_ttl_is_two_minutes(self) -> None:
         prev_ttl = os.environ.pop("CACHE_TTL_SECONDS", None)
         try:
