@@ -974,7 +974,14 @@
 
     list.replaceChildren();
     if (!data.trains || !data.trains.length) {
-      list.appendChild(el("div", "muted-sm", "No trains found for this station pair and date. Try another date or major junction."));
+      list.appendChild(
+        el(
+          "div",
+          "muted-sm",
+          `No trains returned between ${data.from_code} and ${data.to_code}${dateNote}. Try clearing the date filter or selecting a nearby major junction (e.g. BZA, SC, NDLS, MMCT).`
+        )
+      );
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
       return;
     }
 
@@ -1035,6 +1042,7 @@
       row.appendChild(trackBtn);
       list.appendChild(row);
     }
+    card.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   function initEvents() {
@@ -1053,12 +1061,12 @@
     let toTimer = null;
     $("from-input").addEventListener("input", () => {
       clearTimeout(fromTimer);
-      fromTimer = setTimeout(() => handleStationAutocomplete("from-input", "from-autocomplete"), 200);
+      fromTimer = setTimeout(() => handleStationAutocomplete("from-input", "from-autocomplete"), 260);
     });
     $("from-input").addEventListener("focus", () => handleStationAutocomplete("from-input", "from-autocomplete"));
     $("to-input").addEventListener("input", () => {
       clearTimeout(toTimer);
-      toTimer = setTimeout(() => handleStationAutocomplete("to-input", "to-autocomplete"), 200);
+      toTimer = setTimeout(() => handleStationAutocomplete("to-input", "to-autocomplete"), 260);
     });
     $("to-input").addEventListener("focus", () => handleStationAutocomplete("to-input", "to-autocomplete"));
 

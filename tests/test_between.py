@@ -64,6 +64,9 @@ class TestBetweenStations(unittest.TestCase):
         self.assertTrue(any(s.code == "NDLS" for s in delhi_hits))
         self.assertEqual(resolve_station_code("mumbai"), "MMCT")
         self.assertEqual(resolve_station_code("ndls"), "NDLS")
+        self.assertEqual(resolve_station_code("hyderabad"), "SC")
+        self.assertEqual(resolve_station_code("chennai"), "MAS")
+        self.assertEqual(resolve_station_code("vizag"), "VSKP")
 
     def test_demo_between_filters_direction_and_weekday(self) -> None:
         provider = DemoRailProvider()
