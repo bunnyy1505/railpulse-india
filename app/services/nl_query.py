@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import httpx
 
@@ -14,6 +15,7 @@ from app.providers.base import ProviderError
 from app.services.rail_service import RailService
 
 
+MANUAL_FOLLOW_UPS_PATH = Path(__file__).resolve().parent.parent / "data" / "manual_follow_ups.json"
 TRAIN_NUMBER_RE = re.compile(r"\b(\d{5})\b")
 COACH_CODE_RE = re.compile(r"\b(ENG|LPR|SLR|VP|PC|H[1-9]|A[1-9]|B(?:1[0-9]|[1-9])|BE[1-9]|C(?:1[0-9]|[1-9])|E[1-9]|S(?:1[0-9]|[1-9]))\b", re.IGNORECASE)
 
@@ -48,22 +50,17 @@ def find_mentioned_station(question: str, status: TrainLiveStatus) -> str | None
     return None
 
 
-def _build_follow_ups(intent: str, status: TrainLiveStatus) -> list[str]:
-    prompts: list[str] = []
-    nxt = status.next_station_name or status.destination_name
-    if status.run_state == TrainRunState.IN_TRANSIT and nxt and intent != "eta":
-        prompts.append(f"When will it reach {nxt}?")
-    if nxt and intent != "platform":
-        prompts.append(f"Which platform at {nxt}?")
-    if intent != "delay":
-        prompts.append("Will it recover any delay?")
-    if status.coach_position and intent != "coach":
-        prompts.append("Show coach position")
-    if status.average_speed_kmph > 0 and intent != "speed":
-        prompts.append("How fast is it going?")
-    if intent != "route":
-        prompts.append("List the stops")
-    return prompts[:4]
+def load_manual_follow_ups() -> list[str]:
+    """Load only manually authored follow-up questions from app/data/manual_follow_ups.json."""
+    if not MANUAL_FOLLOW_UPS_PATH.is_file():
+        return []
+    try:
+        raw = json.loads(MANUAL_FOLLOW_UPS_PATH.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            return [str(item).strip() for item in raw if isinstance(item, str) and item.strip()]
+    except (OSError, ValueError):
+        return []
+    return []
 
 
 def _build_deterministic_answer(
@@ -225,7 +222,7 @@ class NaturalLanguageQueryService:
                 ),
                 answer_source="deterministic",
                 suggestions=await self.rail_service.search_trains("", limit=4),
-                follow_ups=["Where is 12952 right now?", "Status of Vande Bharat 22436", "Will 12301 be late?"],
+                follow_ups=load_manual_follow_ups(),
             )
 
         try:
@@ -242,7 +239,7 @@ class NaturalLanguageQueryService:
 
         station_code = find_mentioned_station(cleaned, live)
         deterministic = _build_deterministic_answer(intent, live, station_code, question=cleaned)
-        follow_ups = _build_follow_ups(intent, live)
+        follow_ups = load_manual_follow_ups()
 
         llm_answer, llm_source = await self._maybe_enhance_with_llm(cleaned, intent, live, station_code, turns)
         if llm_answer:
