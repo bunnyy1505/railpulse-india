@@ -1,9 +1,11 @@
-"""Tests for multi-turn follow-up questions and contextual chips in /api/ask."""
+"""Tests for manual multi-turn follow-up questions in /api/ask and default 2-min live TTL."""
 
 from __future__ import annotations
 
 import os
 import unittest
+
+from app.config import get_settings
 
 try:
     from fastapi.testclient import TestClient
@@ -22,7 +24,7 @@ class TestAskFollowUps(unittest.TestCase):
         os.environ["ENABLE_TELEMETRY"] = "false"
         self.client = TestClient(create_app())
 
-    def test_follow_up_inherits_train_from_history(self) -> None:
+    def test_follow_up_inherits_train_from_history_without_auto_chips(self) -> None:
         resp = self.client.post(
             "/api/ask",
             json={
@@ -37,7 +39,8 @@ class TestAskFollowUps(unittest.TestCase):
         body = resp.json()
         self.assertEqual(body["matched_train_number"], "12952")
         self.assertEqual(body["intent"], "platform")
-        self.assertTrue(len(body["follow_ups"]) >= 2)
+        # Manual follow-up config starts empty — no auto-generated chips.
+        self.assertEqual(body["follow_ups"], [])
 
     def test_coach_follow_up_with_explicit_train_context(self) -> None:
         resp = self.client.post(
@@ -52,6 +55,15 @@ class TestAskFollowUps(unittest.TestCase):
         self.assertEqual(body["matched_train_number"], "12952")
         self.assertEqual(body["intent"], "coach")
         self.assertIn("B1", body["answer"])
+
+    def test_default_live_cache_ttl_is_two_minutes(self) -> None:
+        prev_ttl = os.environ.pop("CACHE_TTL_SECONDS", None)
+        try:
+            settings = get_settings()
+            self.assertEqual(settings.cache_ttl_seconds, 120)
+        finally:
+            if prev_ttl is not None:
+                os.environ["CACHE_TTL_SECONDS"] = prev_ttl
 
 
 if __name__ == "__main__":
