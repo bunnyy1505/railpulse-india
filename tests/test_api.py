@@ -42,6 +42,16 @@ class TestRailPulseAPI(unittest.TestCase):
             self.assertEqual(resp.status_code, 200)
             self.assertGreater(len(resp.content), 100_000)
 
+    def test_media_endpoint_and_bg_engine(self) -> None:
+        media = self.client.get("/api/media")
+        self.assertEqual(media.status_code, 200)
+        body = media.json()
+        self.assertIn("model_url", body)
+        self.assertIn("video_url", body)
+        script = self.client.get("/static/bg-engine.js")
+        self.assertEqual(script.status_code, 200)
+        self.assertIn("GLTFLoader", script.text)
+
     def test_search_and_live_status(self) -> None:
         search = self.client.get("/api/trains/search", params={"q": "rajdhani"})
         self.assertEqual(search.status_code, 200)

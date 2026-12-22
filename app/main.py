@@ -61,6 +61,17 @@ def create_app() -> FastAPI:
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/api/media", tags=["System"])
+    async def background_media() -> dict[str, str | None]:
+        """Report optional user-supplied UHD background video (.mp4) or 3D model (.glb) with zero 404s."""
+        assets_dir = STATIC_DIR / "assets"
+        model_file = assets_dir / "train.glb"
+        video_file = assets_dir / "train-bg.mp4"
+        return {
+            "model_url": "/static/assets/train.glb" if model_file.is_file() else None,
+            "video_url": "/static/assets/train-bg.mp4" if video_file.is_file() else None,
+        }
+
     @app.get("/api/health", response_model=HealthResponse, tags=["System"])
     async def health() -> HealthResponse:
         return HealthResponse(
