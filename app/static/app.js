@@ -49,17 +49,20 @@
     }
   }
 
+  const SUN_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  const MOON_SVG = '<svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>';
+
   function initTheme() {
     const saved = localStorage.getItem("railpulse-theme");
     const theme = saved === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", theme);
-    $("theme-icon").textContent = theme === "dark" ? "☀" : "☾";
+    $("theme-icon").innerHTML = theme === "dark" ? SUN_SVG : MOON_SVG;
 
     $("theme-toggle").addEventListener("click", () => {
       const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
       localStorage.setItem("railpulse-theme", next);
-      $("theme-icon").textContent = next === "dark" ? "☀" : "☾";
+      $("theme-icon").innerHTML = next === "dark" ? SUN_SVG : MOON_SVG;
     });
   }
 
@@ -959,9 +962,11 @@
     $("share-btn").addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(window.location.href);
-        const btn = $("share-btn");
-        btn.textContent = "✓ Copied";
-        setTimeout(() => { btn.textContent = "↗ Share"; }, 1800);
+        const lbl = $("share-btn-label");
+        if (lbl) {
+          lbl.textContent = "Copied";
+          setTimeout(() => { lbl.textContent = "Share"; }, 1800);
+        }
       } catch {
         showNotice(`Share this URL: ${window.location.href}`);
       }
