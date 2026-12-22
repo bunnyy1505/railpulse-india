@@ -156,6 +156,12 @@
             </svg>
             <span>Track Train</span>
           </button>
+          <button id="tab-between" class="tab-btn icon-label" type="button" role="tab" aria-selected="false">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H12a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3h-2.5"/>
+            </svg>
+            <span>From → To</span>
+          </button>
           <button id="tab-ask" class="tab-btn icon-label" type="button" role="tab" aria-selected="false">
             <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="m12 3 1.8 4.8L18.6 9.6l-4.8 1.8L12 16.2l-1.8-4.8L5.4 9.6l4.8-1.8L12 3Z"/>
@@ -183,6 +189,43 @@
           <button class="btn-3d" type="submit">Check Live</button>
         </form>
 
+        <form id="between-form" class="between-form hidden" autocomplete="off">
+          <div class="input-well between-field">
+            <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 7 8 11.7Z"/>
+            </svg>
+            <input
+              id="from-input"
+              type="text"
+              placeholder="From station (e.g. NDLS, Delhi)"
+              aria-label="Boarding station"
+            />
+            <div id="from-autocomplete" class="autocomplete hidden" role="listbox"></div>
+          </div>
+
+          <button id="swap-stations-btn" class="icon-btn-3d swap-btn" type="button" title="Swap stations" aria-label="Swap boarding and destination stations">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m7 16-4-4 4-4"/><path d="M3 12h18"/><path d="m17 8 4 4-4 4"/>
+            </svg>
+          </button>
+
+          <div class="input-well between-field">
+            <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>
+            </svg>
+            <input
+              id="to-input"
+              type="text"
+              placeholder="To station (e.g. MMCT, Mumbai)"
+              aria-label="Destination station"
+            />
+            <div id="to-autocomplete" class="autocomplete hidden" role="listbox"></div>
+          </div>
+
+          <input id="between-date-input" class="date-well" type="date" aria-label="Journey date" title="Filter trains running on this date" />
+          <button class="btn-3d" type="submit">Find Trains</button>
+        </form>
+
         <form id="ask-form" class="search-form hidden" autocomplete="off">
           <div class="input-well grow">
             <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -203,6 +246,25 @@
           <div id="popular-chips" class="chip-list"></div>
         </div>
       </div>
+    </section>
+
+    <!-- Between-Stations Results Card -->
+    <section id="between-results-card" class="surface-3d between-results hidden" aria-live="polite">
+      <div class="card-header">
+        <div class="header-with-icon">
+          <span class="section-icon teal-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H12a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3h-2.5"/>
+            </svg>
+          </span>
+          <div>
+            <h3 id="between-title">Trains Between Stations</h3>
+            <p id="between-subtitle" class="muted-sm"></p>
+          </div>
+        </div>
+        <span id="between-source-badge" class="plate-source">LIVE</span>
+      </div>
+      <div id="between-list" class="between-list"></div>
     </section>
 
     <!-- AI Assistant Response Card -->

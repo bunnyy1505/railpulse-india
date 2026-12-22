@@ -872,21 +872,195 @@
     }, 120000);
   }
 
+  function setActiveSearchTab(mode) {
+    $("tab-track").classList.toggle("active", mode === "track");
+    $("tab-between").classList.toggle("active", mode === "between");
+    $("tab-ask").classList.toggle("active", mode === "ask");
+    $("tab-track").setAttribute("aria-selected", String(mode === "track"));
+    $("tab-between").setAttribute("aria-selected", String(mode === "between"));
+    $("tab-ask").setAttribute("aria-selected", String(mode === "ask"));
+
+    $("search-form").classList.toggle("hidden", mode !== "track");
+    $("between-form").classList.toggle("hidden", mode !== "between");
+    $("ask-form").classList.toggle("hidden", mode !== "ask");
+
+    if (mode === "ask") $("ask-input").focus();
+    if (mode === "between") $("from-input").focus();
+  }
+
+  function formatDuration(mins) {
+    if (!mins || mins <= 0) return "--";
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+
+  async function handleStationAutocomplete(inputId, listId) {
+    const query = $(inputId).value.trim();
+    const list = $(listId);
+    try {
+      const res = await fetch(`/api/stations/search?q=${encodeURIComponent(query)}&limit=7`);
+      if (!res.ok) return;
+      const data = await res.json();
+      list.replaceChildren();
+      if (!data.results || !data.results.length) {
+        list.classList.add("hidden");
+        return;
+      }
+      for (const st of data.results) {
+        const item = el("button", "ac-item");
+        item.type = "button";
+        const left = el("div");
+        left.appendChild(el("div", "ac-title", `${st.name} (${st.code})`));
+        if (st.state) left.appendChild(el("div", "ac-sub", st.state));
+        item.appendChild(left);
+        item.appendChild(el("span", "plate-number", st.code));
+        item.addEventListener("click", () => {
+          $(inputId).value = st.code;
+          list.classList.add("hidden");
+        });
+        list.appendChild(item);
+      }
+      list.classList.remove("hidden");
+    } catch {
+      list.classList.add("hidden");
+    }
+  }
+
+  async function handleBetweenSubmit(e) {
+    e.preventDefault();
+    const fromVal = $("from-input").value.trim();
+    const toVal = $("to-input").value.trim();
+    const dateVal = $("between-date-input").value || "";
+    if (fromVal.length < 2 || toVal.length < 2) {
+      showError("Please enter both boarding and destination stations (e.g. NDLS and MMCT).");
+      return;
+    }
+
+    hideError();
+    $("from-autocomplete").classList.add("hidden");
+    $("to-autocomplete").classList.add("hidden");
+    $("loading-state").classList.remove("hidden");
+
+    const params = new URLSearchParams({ from: fromVal, to: toVal });
+    if (dateVal) params.set("date", dateVal);
+
+    try {
+      const res = await fetch(`/api/trains/between?${params.toString()}`);
+      const payload = await res.json();
+      if (!res.ok) {
+        showError(payload.detail || "Unable to find trains between those stations.");
+        return;
+      }
+      renderBetweenResults(payload);
+    } catch {
+      showError("Network error while searching trains between stations.");
+    } finally {
+      $("loading-state").classList.add("hidden");
+    }
+  }
+
+  function renderBetweenResults(data) {
+    const card = $("between-results-card");
+    const list = $("between-list");
+    card.classList.remove("hidden");
+    $("between-title").textContent = `${data.from_name} (${data.from_code}) → ${data.to_name} (${data.to_code})`;
+    const dateNote = data.journey_date ? ` on ${data.journey_date}` : "";
+    $("between-subtitle").textContent = `${data.count} train(s) found${dateNote}${data.cached ? " · cached" : ""}`;
+
+    const badge = $("between-source-badge");
+    badge.textContent = data.is_demo ? "DEMO" : (data.cached ? "LIVE • CACHED" : "LIVE FEED");
+    badge.classList.toggle("live", !data.is_demo);
+
+    list.replaceChildren();
+    if (!data.trains || !data.trains.length) {
+      list.appendChild(el("div", "muted-sm", "No trains found for this station pair and date. Try another date or major junction."));
+      return;
+    }
+
+    const dayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const dayLetters = ["M", "T", "W", "T", "F", "S", "S"];
+
+    for (const tr of data.trains) {
+      const row = el("div", "between-row");
+
+      // Left: badges, name, running days
+      const info = el("div");
+      const badges = el("div", "badge-strip");
+      badges.appendChild(el("span", "plate-number", tr.train_number));
+      badges.appendChild(el("span", "plate-type", tr.train_type));
+      info.appendChild(badges);
+      info.appendChild(el("div", "between-train-title", tr.train_name));
+
+      const runsSet = new Set((tr.runs_on || []).map((d) => d.slice(0, 3).toLowerCase()));
+      const daysWrap = el("div", "between-days");
+      dayOrder.forEach((d, idx) => {
+        const active = runsSet.size === 0 || runsSet.has(d.toLowerCase());
+        const pill = el("span", `day-pill${active ? " on" : ""}`, dayLetters[idx]);
+        pill.title = active ? `Runs on ${d}` : `Does not run on ${d}`;
+        daysWrap.appendChild(pill);
+      });
+      info.appendChild(daysWrap);
+
+      // Center: departure -> duration -> arrival
+      const timing = el("div", "between-timing");
+      const depBox = el("div", "bt-end");
+      depBox.appendChild(el("div", "bt-time", tr.departure_time));
+      depBox.appendChild(el("div", "bt-code", `${tr.from_code}${tr.from_day > 1 ? ` (D${tr.from_day})` : ""}`));
+
+      const mid = el("div", "bt-mid");
+      mid.appendChild(el("div", "", formatDuration(tr.duration_minutes)));
+      mid.appendChild(el("div", "bt-line"));
+      mid.appendChild(el("div", "", `${tr.distance_km} km · ${tr.halts_between} halts`));
+
+      const arrBox = el("div", "bt-end");
+      arrBox.appendChild(el("div", "bt-time", tr.arrival_time));
+      arrBox.appendChild(el("div", "bt-code", `${tr.to_code}${tr.to_day > 1 ? ` (D${tr.to_day})` : ""}`));
+
+      timing.appendChild(depBox);
+      timing.appendChild(mid);
+      timing.appendChild(arrBox);
+
+      // Right: Track Live CTA
+      const trackBtn = el("button", "btn-3d btn-sm", "Track Live");
+      trackBtn.type = "button";
+      trackBtn.addEventListener("click", () => {
+        $("train-input").value = tr.train_number;
+        fetchTrainStatus(tr.train_number, data.journey_date || null, false);
+        $("dashboard").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+
+      row.appendChild(info);
+      row.appendChild(timing);
+      row.appendChild(trackBtn);
+      list.appendChild(row);
+    }
+  }
+
   function initEvents() {
-    $("tab-track").addEventListener("click", () => {
-      $("tab-track").classList.add("active");
-      $("tab-ask").classList.remove("active");
-      $("search-form").classList.remove("hidden");
-      $("ask-form").classList.add("hidden");
+    $("tab-track").addEventListener("click", () => setActiveSearchTab("track"));
+    $("tab-between").addEventListener("click", () => setActiveSearchTab("between"));
+    $("tab-ask").addEventListener("click", () => setActiveSearchTab("ask"));
+
+    $("between-form").addEventListener("submit", handleBetweenSubmit);
+    $("swap-stations-btn").addEventListener("click", () => {
+      const tmp = $("from-input").value;
+      $("from-input").value = $("to-input").value;
+      $("to-input").value = tmp;
     });
 
-    $("tab-ask").addEventListener("click", () => {
-      $("tab-ask").classList.add("active");
-      $("tab-track").classList.remove("active");
-      $("ask-form").classList.remove("hidden");
-      $("search-form").classList.add("hidden");
-      $("ask-input").focus();
+    let fromTimer = null;
+    let toTimer = null;
+    $("from-input").addEventListener("input", () => {
+      clearTimeout(fromTimer);
+      fromTimer = setTimeout(() => handleStationAutocomplete("from-input", "from-autocomplete"), 200);
     });
+    $("from-input").addEventListener("focus", () => handleStationAutocomplete("from-input", "from-autocomplete"));
+    $("to-input").addEventListener("input", () => {
+      clearTimeout(toTimer);
+      toTimer = setTimeout(() => handleStationAutocomplete("to-input", "to-autocomplete"), 200);
+    });
+    $("to-input").addEventListener("focus", () => handleStationAutocomplete("to-input", "to-autocomplete"));
 
     $("search-form").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -942,8 +1116,10 @@
     });
 
     document.addEventListener("click", (e) => {
-      if (!e.target.closest(".input-wrap")) {
+      if (!e.target.closest(".input-well")) {
         $("autocomplete-list").classList.add("hidden");
+        $("from-autocomplete").classList.add("hidden");
+        $("to-autocomplete").classList.add("hidden");
       }
     });
 
@@ -1013,6 +1189,14 @@
     const urlTrain = params.get("train");
     const urlDate = params.get("date");
     if (urlDate) $("date-input").value = urlDate;
+
+    // Default the Between-Stations date picker to today in IST
+    try {
+      const todayIST = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+      $("between-date-input").value = urlDate || todayIST;
+    } catch {
+      // Fallback leaves date optional
+    }
 
     // Strictly on-demand: only auto-fetch on page load when a shareable ?train= param is in the URL.
     if (urlTrain && /^\d{5}$/.test(urlTrain)) {
