@@ -233,7 +233,7 @@
     }
   }
 
-  async function submitAskQuestion(question) {
+  async function submitAskQuestion(question, opts = {}) {
     const cleaned = (question || "").trim();
     if (cleaned.length < 2) return;
 
@@ -272,12 +272,21 @@
         renderDashboard(data.live_status);
         scheduleAutoRefresh();
       }
+
+      // Speak the assistant reply aloud when voice mode is enabled & question was asked via mic
+      if (opts.fromVoice && window.RailPulseVoice && window.RailPulseVoice.isVoiceEnabled()) {
+        window.RailPulseVoice.speak(data.answer);
+      }
     } catch {
       showError("Network error while asking the assistant.");
     } finally {
       $("loading-state").classList.add("hidden");
     }
   }
+
+  // Expose safe bridge for voice.js
+  window.railPulseAsk = submitAskQuestion;
+  window.showRailPulseNotice = showNotice;
 
   function renderChatThread() {
     const thread = $("ai-thread");

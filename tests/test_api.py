@@ -33,6 +33,13 @@ class TestRailPulseAPI(unittest.TestCase):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("RailPulse", resp.text)
+        self.assertIn("voice-ask-btn", resp.text)
+
+    def test_voice_module_served(self) -> None:
+        resp = self.client.get("/static/voice.js")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("SpeechRecognition", resp.text)
+        self.assertIn("speechSynthesis", resp.text)
 
     def test_search_and_live_status(self) -> None:
         search = self.client.get("/api/trains/search", params={"q": "rajdhani"})
