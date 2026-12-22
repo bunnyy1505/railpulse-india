@@ -8,10 +8,12 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="ambient-scene" aria-hidden="true">
-    <div class="ambient-orb orb-a"></div>
-    <div class="ambient-orb orb-b"></div>
-    <div class="horizon-grid"></div>
+  <!-- Spacious Full-Bleed Background Stage (supports .glb 3D model, .mp4 video, or Vande Bharat photography) -->
+  <div id="bg-stage" class="ambient-scene" aria-hidden="true">
+    <div id="bg-3d-host" class="bg-layer"></div>
+    <img src="/static/assets/vande-bharat-day.jpg" alt="" class="bg-photo bg-day" />
+    <img src="/static/assets/vande-bharat-dusk.jpg" alt="" class="bg-photo bg-dusk" />
+    <div class="bg-veil"></div>
   </div>
 
   <!-- Header -->
@@ -59,30 +61,6 @@
         <p class="hero-desc">
           Clean live running status, platform boards, and AI arrival forecasts — built for Indian Railways.
         </p>
-      </div>
-
-      <!-- Photorealistic Vande Bharat Hero Showcase with 3D Depth Parallax -->
-      <div id="hero-stage" class="hero-stage-photo">
-        <div id="hero-photo-frame" class="hero-photo-frame">
-          <img
-            src="/static/assets/vande-bharat-day.jpg"
-            alt="Vande Bharat Express running on electrified Indian Railways tracks in daylight"
-            class="hero-photo photo-day"
-            loading="eager"
-          />
-          <img
-            src="/static/assets/vande-bharat-dusk.jpg"
-            alt="Saffron Vande Bharat Express running on electrified Indian Railways tracks at golden hour"
-            class="hero-photo photo-dusk"
-            loading="eager"
-          />
-          <div class="photo-sheen" id="photo-sheen" aria-hidden="true"></div>
-          <div class="photo-vignette" aria-hidden="true"></div>
-          <div class="viewport-hud">
-            <span class="hud-pill"><span class="hud-dot"></span>VANDE BHARAT · LIVE TRACKER</span>
-            <span class="hud-hint">Toggle ☾ for golden-hour edition</span>
-          </div>
-        </div>
       </div>
 
       <!-- Tactile 3D Search Cockpit -->

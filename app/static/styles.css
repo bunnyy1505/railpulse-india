@@ -101,37 +101,78 @@ body {
   z-index: -1;
 }
 
-.ambient-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.45;
-}
-
-.orb-a {
-  width: 480px;
-  height: 480px;
-  top: -180px;
-  left: -120px;
-  background: radial-gradient(circle, rgba(249, 115, 22, 0.25), transparent 70%);
-}
-
-.orb-b {
-  width: 520px;
-  height: 520px;
-  top: -140px;
-  right: -140px;
-  background: radial-gradient(circle, rgba(13, 148, 136, 0.22), transparent 70%);
-}
-
-.horizon-grid {
+.bg-layer {
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(to right, rgba(100, 116, 139, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(100, 116, 139, 0.05) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse at 50% 0%, #000 10%, transparent 72%);
+  z-index: 2;
+}
+
+.bg-layer video,
+.bg-layer canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bg-photo {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+  object-position: center 44%;
+  transition: opacity 0.8s ease;
+  animation: slowDrift 28s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.bg-day {
+  opacity: 0.42;
+  filter: saturate(0.92) contrast(1.04);
+}
+
+.bg-dusk {
+  opacity: 0;
+  object-position: center 50%;
+  filter: saturate(1.05) brightness(0.72);
+}
+
+[data-theme="dark"] .bg-day {
+  opacity: 0;
+}
+
+[data-theme="dark"] .bg-dusk {
+  opacity: 0.46;
+}
+
+@keyframes slowDrift {
+  0% { transform: scale(1.0) translate3d(-0.8%, -0.4%, 0); }
+  100% { transform: scale(1.06) translate3d(0.8%, 0.4%, 0); }
+}
+
+.bg-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background:
+    radial-gradient(ellipse at 50% 24%, rgba(238, 242, 248, 0.42) 0%, rgba(238, 242, 248, 0.86) 66%, rgba(226, 232, 242, 0.96) 100%),
+    linear-gradient(180deg, rgba(238, 242, 248, 0.35) 0%, rgba(238, 242, 248, 0.72) 55%, rgba(226, 232, 242, 0.98) 100%);
+}
+
+[data-theme="dark"] .bg-veil {
+  background:
+    radial-gradient(ellipse at 50% 24%, rgba(8, 14, 28, 0.36) 0%, rgba(8, 14, 28, 0.82) 66%, rgba(4, 8, 18, 0.96) 100%),
+    linear-gradient(180deg, rgba(8, 14, 28, 0.28) 0%, rgba(8, 14, 28, 0.68) 55%, rgba(4, 8, 18, 0.96) 100%);
+}
+
+.cockpit-card,
+.ticket-card,
+.surface-3d,
+.ai-card,
+.loading-card {
+  background: color-mix(in srgb, var(--surface) 84%, transparent) !important;
+  backdrop-filter: blur(18px);
 }
 
 .container {
@@ -267,13 +308,14 @@ body {
 
 /* Hero */
 .hero {
-  margin-bottom: 1.6rem;
+  margin-bottom: 2rem;
+  padding-top: 2.2rem;
 }
 
 .hero-top {
   text-align: center;
-  max-width: 700px;
-  margin: 0 auto 1.2rem;
+  max-width: 720px;
+  margin: 0 auto 2rem;
 }
 
 .feed-pill {
@@ -1753,6 +1795,7 @@ code {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bg-photo,
   .radar-ring,
   .beacon-dot,
   .rail-loader span {
