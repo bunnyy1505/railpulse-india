@@ -39,6 +39,7 @@ class TestRailPulseAPI(unittest.TestCase):
         resp = self.client.get("/static/train3d.js")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("THREE.WebGLRenderer", resp.text)
+        self.assertIn("PMREMGenerator", resp.text)
 
     def test_search_and_live_status(self) -> None:
         search = self.client.get("/api/trains/search", params={"q": "rajdhani"})
