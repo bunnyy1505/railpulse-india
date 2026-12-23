@@ -41,6 +41,12 @@ class TestRailPulseAPI(unittest.TestCase):
         self.assertIn("SpeechRecognition", resp.text)
         self.assertIn("speechSynthesis", resp.text)
 
+    def test_corridor_map_module_served(self) -> None:
+        resp = self.client.get("/static/corridor-map.js")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("RailPulseMap", resp.text)
+        self.assertIn("cartocdn.com", resp.text)
+
     def test_search_and_live_status(self) -> None:
         search = self.client.get("/api/trains/search", params={"q": "rajdhani"})
         self.assertEqual(search.status_code, 200)

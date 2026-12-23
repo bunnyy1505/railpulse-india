@@ -2081,6 +2081,158 @@ input[type="text"]::placeholder {
   .voice-select { max-width: 145px; }
 }
 
+/* Interactive Leaflet Live Corridor Map (Google-Maps-style) */
+.map-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.corridor-map-live {
+  height: 365px;
+  min-height: 320px;
+  padding: 0;
+  display: block;
+  border: 1px solid var(--border-strong);
+  z-index: 1;
+}
+
+@media (max-width: 640px) {
+  .corridor-map-live { height: 295px; }
+}
+
+.map-route-animated {
+  animation: routeDashFlow 1.4s linear infinite;
+}
+
+@keyframes routeDashFlow {
+  to { stroke-dashoffset: -36; }
+}
+
+.rp-station-pin-wrap,
+.rp-live-train-wrap {
+  background: transparent;
+  border: none;
+}
+
+.rp-station-pin {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2.5px solid #0f172a;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+}
+
+.rp-station-pin.end {
+  width: 16px;
+  height: 16px;
+  border-width: 3px;
+}
+
+.rp-live-train {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+.rp-live-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fb923c, #ea580c);
+  border: 2.5px solid #fff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.55);
+  z-index: 2;
+}
+
+.rp-live-pulse {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid #ea580c;
+  animation: liveTrainRadar 2.1s ease-out infinite;
+}
+
+.rp-live-pulse.delay {
+  animation-delay: 1.05s;
+}
+
+@keyframes liveTrainRadar {
+  0% { transform: scale(0.95); opacity: 0.9; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+.leaflet-tooltip.rp-map-label {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 1px 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+}
+
+.leaflet-tooltip.rp-map-label.end {
+  background: #0f172a;
+  color: #f8fafc;
+  border-color: #0f172a;
+}
+
+.leaflet-tooltip.rp-map-label::before {
+  display: none;
+}
+
+.leaflet-popup-content-wrapper {
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 13px;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.leaflet-popup-tip {
+  background: var(--surface);
+}
+
+.rp-popup-head {
+  font-weight: 800;
+  font-size: 0.9rem;
+  margin-bottom: 2px;
+}
+
+.rp-popup-head span {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.rp-popup-meta {
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.rp-popup-time {
+  font-size: 0.79rem;
+  margin-top: 4px;
+}
+
+.rp-popup-delay {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  margin-top: 4px;
+}
+
 /* Decoupled Ticket & IRCTC Booking Modal */
 .ticket-cta-btn {
   border-color: rgba(234, 88, 12, 0.38);

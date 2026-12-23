@@ -588,6 +588,10 @@
   }
 
   function renderCorridorMap(data) {
+    // Prefer real interactive Leaflet map; fall back cleanly to SVG corridor if CDN is unavailable.
+    if (window.RailPulseMap && typeof window.RailPulseMap.render === "function") {
+      if (window.RailPulseMap.render(data)) return;
+    }
     const card = $("map-card");
     const host = $("corridor-map");
     if (!card || !host) return;
@@ -1269,6 +1273,19 @@
       const anchor = $("current-stop-anchor");
       if (anchor) anchor.scrollIntoView({ behavior: "smooth", block: "center" });
     });
+
+    const mapFocusBtn = $("map-focus-btn");
+    if (mapFocusBtn) {
+      mapFocusBtn.addEventListener("click", () => {
+        if (window.RailPulseMap) window.RailPulseMap.focusTrain();
+      });
+    }
+    const mapFitBtn = $("map-fit-btn");
+    if (mapFitBtn) {
+      mapFitBtn.addEventListener("click", () => {
+        if (window.RailPulseMap) window.RailPulseMap.fitRoute();
+      });
+    }
 
     const miniTop = $("mini-bar-top");
     if (miniTop) {
