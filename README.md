@@ -1,158 +1,146 @@
-# RailPulse India — Live Indian Train Status & AI Delay Forecast
+# RailPulse India
 
-A public-ready Python web app for checking **live running status of Indian Railways trains**, built with an **AI engineer's architecture**: pluggable live data providers, TTL caching, SQLite telemetry logging, an ML-ready delay recovery predictor, and a natural-language query endpoint.
+Live Indian Railways status tracker with an interactive corridor map, coach formation view, `From → To` search, delay forecasting, multilingual voice assistant (`EN` / `हिन्दी`), and IRCTC booking redirects.
 
----
+**Live demo:** https://railpulse-india.onrender.com
 
-## Features
+## Key Features
 
-- **Public Live Train Tracker Website** (FastAPI + zero-build responsive HTML/CSS/JS)
-  - Instant search by 5-digit train number, name, type, or city with autocomplete
-  - Live route progress bar, station-by-station timeline, platform, halt duration, and IST ETAs
-  - Shareable URLs (`/?train=12952&date=2026-12-21`), auto-refresh every 30s, dark/light theme
-  - Transparent **Demo vs. Live Feed** badge so travelers always know the data source
-- **Pluggable Live Data Layer**
-  - **Out-of-the-box Demo Provider** (`app/providers/demo.py`): 8 major Indian trains simulated coherently against the real IST clock (works immediately without API keys)
-  - **RapidAPI IRCTC Live Provider** (`app/providers/rapidapi.py`): connects to `indian-railway-irctc.p.rapidapi.com` or `irctc1.p.rapidapi.com` when `RAPIDAPI_KEY` is set
-  - Optional graceful demo fallback when external quotas/timeouts hit
-- **AI Delay Forecast Engine** (`app/services/delay_predictor.py`)
-  - Predicts final arrival delay, recovery vs. cascade risk, congestion risk, and 80% uncertainty band across upcoming stops
-  - Pure-Python runtime (zero heavy ML imports, instant cold starts)
-  - Train your own Ridge Regression weights via `scripts/train_delay_model.py` (`--bootstrap` or `--from-db data/telemetry.db`)
-- **Natural-Language Assistant** (`POST /api/ask`)
-  - Ask *"Where is Vande Bharat to Varanasi?"* or *"Will 12952 reach Vadodara on time?"*
-  - Works offline with deterministic intent/entity routing + grounded tool lookup
-  - Automatically upgrades to **Gemini** or **OpenAI-compatible** LLMs when `GEMINI_API_KEY` or `OPENAI_API_KEY` is set
-- **Telemetry Logging** (`app/services/telemetry.py`)
-  - Captures queried snapshots to SQLite (`data/telemetry.db`) so you can accumulate real delay training data over time
-- **OpenAPI / Swagger Docs** at `/docs`
+- **Live Train Status (`GET /api/trains/{number}/status`)**
+  - On-demand fetching (no idle polling by default), shareable URLs (`/?train=12952`)
+  - Real-time delay, speed gauge, progress ring, scheduled vs. expected IST timings, platform, and halt duration
+  - Clean halt filtering (strips non-halt passing cabins returned by upstream feeds)
+- **Interactive Corridor Map (`app/static/corridor-map.js`)**
+  - Leaflet map with automatic Day (`CartoDB Voyager`) / Night (`Dark Matter`) tile switching
+  - Animated route line, bearing-rotated pulsing train beacon, clickable station popups, `Center` and `Fit` controls, and SVG fallback
+- **Coach Position Strip**
+  - Color-coded formation parsed directly from live `coachPosition` data (engine, 1AC/Exec, 2AC, 3AC/CC, Pantry, Sleeper, General/Luggage)
+- **Find Trains Between Stations (`From → To`)**
+  - Live all-India station autocomplete (`GET /api/stations/search`), station swap, and date/weekday filtering (`GET /api/trains/between`)
+  - Click any result row to open that train's status card
+- **Delay Forecast Engine (`app/services/delay_predictor.py`)**
+  - Pure-Python runtime predicting final delay, recovery vs. risk shift, congestion risk, and P10–P90 uncertainty band
+  - Retrainable via `scripts/train_delay_model.py` (`--bootstrap` or `--from-db data/telemetry.db`)
+- **Multilingual Voice AI Assistant (`POST /api/ask`)**
+  - Recognizes train numbers, full/partial train names across India, Hindi/Devanagari names, and Hinglish filler phrases
+  - Multi-turn follow-up context via active train and recent history (`app/data/manual_follow_ups.json` for optional manual preset chips)
+  - Optional Gemini or OpenAI synthesis strictly grounded in live JSON, with deterministic English & Hindi fallbacks
+  - Browser-native Web Speech API (`en-IN` / `hi-IN`) with neural voice ranking, voice picker, and railway pronunciation cleanup
+- **Tickets & IRCTC Module (`app/services/tickets.py`, `app/routers/tickets.py`, `app/static/tickets.js`)**
+  - Decoupled availability checker (5-min cache) with live-synced trip summary, `Book on IRCTC`, `Check Seats on ConfirmTkt`, and `Copy Trip Details`
+  - Shows an honest notice when the configured RailRadar plan does not include `/seats` (`403 PLAN_UPGRADE_REQUIRED`)
 
----
+## Caching & Quota Optimization
 
-## Quick Start (Local)
+| Layer | TTL | Notes |
+| --- | --- | --- |
+| Live status (`IN_TRANSIT`) | `120s` | Fresh tracking while coalescing concurrent requests |
+| Live status (`NOT_STARTED`) | `600s` | Train has not departed origin yet |
+| Live status (`ARRIVED` / `CANCELLED`) | `3600s` | Final state |
+| Refresh cooldown | `30s` | Prevents `?refresh=true` quota bursts |
+| Stale-while-error | `600s` | Serves last real position on `429` or timeout |
+| Routes, train & station search | `86400s` | Static metadata cached 24 hours |
+| Between-stations results | `3600s` | Weekday filtering runs locally |
+| Seat availability | `300s` | Isolated ticket cache |
 
-```bash
+Concurrent cache misses for the same train share a single upstream request via `asyncio.Future` singleflight coalescing.
+
+## Local Setup
+
+```powershell
 python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# macOS / Linux:
-# source .venv/bin/activate
-
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env   # optional — works out of the box in demo mode
-uvicorn app.main:app --reload
+Copy-Item .env.example .env
+.\.venv\Scripts\uvicorn.exe app.main:app --reload
 ```
 
-Open **http://localhost:8000** in your browser. Interactive API docs are at **http://localhost:8000/docs**.
+Open http://localhost:8000 (API docs at http://localhost:8000/docs).
 
----
+## Environment Variables
 
-## Connect Real Live Indian Railways Data
+See `.env.example` for the full list:
 
-### Option A: Railway Engine API (Free Tier — 60 req/min, Recommended)
+- **Live provider priority (`RAIL_PROVIDER=auto`):** `railradar` → `railway_engine` → `rapidapi` → `demo`
+  - `RAILRADAR_API_KEY`: `rg_*` key from https://railradar.in (free tier covers live status, schedules, search, and between-stations)
+  - `RAILWAY_ENGINE_API_KEY`: optional `rwe1_*` key from https://railengine.vercel.app
+  - `RAPIDAPI_KEY`: optional key for `indian-railway-irctc.p.rapidapi.com` or `irctc1.p.rapidapi.com`
+- **Optional LLM synthesis:**
+  - `GEMINI_API_KEY` (and optional `GEMINI_MODEL`, default `gemini-2.0-flash`)
+  - or `OPENAI_API_KEY` (+ optional `OPENAI_BASE_URL`, `OPENAI_MODEL`)
+- **Caching & telemetry:** `CACHE_TTL_SECONDS=120`, `MIN_REFRESH_COOLDOWN_SECONDS=30`, `ENABLE_TELEMETRY=true`
 
-1. Sign in with Google at [https://railengine.vercel.app](https://railengine.vercel.app) and generate a free API key (`rwe1_*`).
-2. Copy `.env.example` to `.env` and set:
-   ```env
-   RAIL_PROVIDER=railway_engine
-   RAILWAY_ENGINE_API_KEY=rwe1_your_key_here
-   ```
-3. Restart the server — live requests call `https://railway-engine.apkscope.workers.dev/v1/train/{number}/status` (plus `/route`) with the `x-api-key` header, and the UI badge switches to **LIVE FEED**.
+## API Reference
 
-### Option B: RapidAPI IRCTC
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Provider, LLM, delay model version, cache savings & telemetry stats |
+| `GET` | `/api/trains/search?q=...` | Search Indian trains by number, name, or city |
+| `GET` | `/api/stations/search?q=...` | All-India station autocomplete |
+| `GET` | `/api/trains/between?from=NDLS&to=MMCT&date=YYYY-MM-DD` | Trains between stations filtered by running day |
+| `GET` | `/api/trains/{number}/status` | Live status, stops, coordinates, coach formation, and delay prediction |
+| `GET` | `/api/trains/{number}/predict` | Delay forecast JSON only |
+| `POST` | `/api/ask` | Grounded natural-language query (`question`, optional `train_number`, `history`, `language`) |
+| `GET` | `/api/tickets/availability` | Seat availability check + booking links |
+| `GET` | `/api/tickets/booking-link` | IRCTC / ConfirmTkt links and trip summary |
 
-1. Subscribe to an Indian Railways API on [RapidAPI](https://rapidapi.com/) (`indian-railway-irctc.p.rapidapi.com` or `irctc1.p.rapidapi.com`).
-2. Copy `.env.example` to `.env` and set:
-   ```env
-   RAIL_PROVIDER=rapidapi
-   RAPIDAPI_KEY=your_rapidapi_key_here
-   RAPIDAPI_HOST=indian-railway-irctc.p.rapidapi.com
-   ```
-3. Restart the server — the UI badge switches from **DEMO • SIMULATED** to **LIVE FEED**.
+## Tests & Model Training
 
-### Optional: Enable LLM Answers for `/api/ask`
+```powershell
+# Run full suite (37 tests)
+.\.venv\Scripts\pytest.exe -v
 
-Add either key in `.env` (RailPulse grounds every response strictly in the live fetched JSON):
-
-```env
-GEMINI_API_KEY=your_gemini_key_here
-# or
-OPENAI_API_KEY=your_openai_key_here
-```
-
----
-
-## Train the Delay Forecast Model
-
-Bootstrap an initial trained artifact immediately (no extra packages needed):
-
-```bash
+# Bootstrap Ridge delay model (pure Python, no numpy/sklearn required)
 python scripts/train_delay_model.py --bootstrap
-```
 
-Or retrain on real live snapshots once your public site collects en-route + arrived runs:
-
-```bash
+# Retrain from collected live SQLite snapshots
 python scripts/train_delay_model.py --from-db data/telemetry.db
 ```
 
-This writes `models/delay_model.json`, which `DelayPredictor` automatically loads on startup (version switches from `heuristic-v1` to `trained-ridge-v1`).
+## Deployment
 
----
+- **Render:** Connect the repo as a Blueprint; `render.yaml` configures Docker build, health check (`/api/health`), and env vars.
+- **Docker:** `docker compose up --build -d`
 
-## Deploy Publicly (Anyone Can Check)
-
-### Option 1: Render (One-Click Docker)
-Push this repo to GitHub and create a new **Blueprint** on Render using the included `render.yaml`. Add `RAPIDAPI_KEY` (and optional `GEMINI_API_KEY`) in the Render dashboard.
-
-### Option 2: Docker / Docker Compose
-```bash
-docker compose up --build -d
-```
-
-### Option 3: Railway / Fly.io
-Both platforms detect the included `Dockerfile` automatically and expose `PORT`.
-
----
-
-## Project Structure
+## Project Layout
 
 ```text
-indian-rail-live/
-├── app/
-│   ├── main.py                  # FastAPI app, routes, static mount
-│   ├── config.py                # Env settings + safe IST timezone helper
-│   ├── models.py                # Pydantic request/response schemas
-│   ├── data/trains_catalog.py   # Major Indian trains catalog & search
-│   ├── providers/
-│   │   ├── base.py              # Abstract LiveRailProvider interface
-│   │   ├── demo.py              # IST-synced simulated live provider
-│   │   └── rapidapi.py          # Real RapidAPI IRCTC adapter
-│   ├── services/
-│   │   ├── cache.py             # Thread-safe TTL cache
-│   │   ├── delay_predictor.py   # Heuristic / trained Ridge delay forecaster
-│   │   ├── nl_query.py          # Intent router + optional Gemini/OpenAI LLM
-│   │   ├── rail_service.py      # Orchestrator (provider + cache + AI + DB)
-│   │   └── telemetry.py         # SQLite snapshot logger for ML training
-│   └── static/                  # Zero-build responsive web frontend
-├── scripts/train_delay_model.py # Pure-Python Ridge regression trainer
-├── tests/                       # Unit + FastAPI endpoint tests
-├── Dockerfile
-├── docker-compose.yml
-├── render.yaml
-└── requirements.txt
+app/
+├── main.py                    # FastAPI routes and router mounting
+├── config.py                  # Env settings and IST timezone helper
+├── models.py                  # Pydantic schemas
+├── data/
+│   ├── trains_catalog.py      # Curated flagship trains
+│   ├── stations.py            # Local stations and metro hub mapping
+│   ├── station_coords.py      # Coordinate lookup fallback
+│   └── manual_follow_ups.json # Optional manual preset prompts
+├── providers/
+│   ├── base.py                # LiveRailProvider interface
+│   ├── railradar.py           # RailRadar live feed, search & between-stations
+│   ├── railway_engine.py      # Railway Engine adapter
+│   ├── rapidapi.py            # RapidAPI IRCTC adapter
+│   └── demo.py                # IST-synced offline demo provider
+├── routers/
+│   └── tickets.py             # /api/tickets/* router
+├── services/
+│   ├── cache.py               # Thread-safe TTLCache with stale support
+│   ├── rail_service.py        # Adaptive TTL, singleflight & telemetry orchestrator
+│   ├── delay_features.py      # Shared ML features
+│   ├── delay_predictor.py     # Heuristic / trained Ridge forecaster
+│   ├── telemetry.py           # SQLite snapshot logger
+│   ├── nl_query.py            # Train extraction, Hindi/English AI & follow-ups
+│   └── tickets.py             # Seat availability & IRCTC link builder
+└── static/
+    ├── index.html
+    ├── styles.css
+    ├── app.js
+    ├── corridor-map.js        # Leaflet interactive map
+    ├── voice.js               # EN/HI Web Speech voice module
+    └── tickets.js             # Ticket & booking modal
+scripts/train_delay_model.py   # Pure-Python Ridge regression trainer
+tests/                         # 37 unit and API tests
 ```
-
-## API Endpoints
-
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/api/health` | Provider, LLM, delay model version, cache & telemetry stats |
-| `GET` | `/api/trains/search?q=rajdhani` | Search trains by number, name, type, or city |
-| `GET` | `/api/trains/12952/status` | Live status + station timeline + AI forecast (`?date=YYYY-MM-DD&refresh=true`) |
-| `GET` | `/api/trains/12952/predict` | Delay forecast JSON only |
-| `POST` | `/api/ask` | Natural-language query (`{"question": "Will 12952 be late?"}`) |
 
 ## Disclaimer
 
-This project is an independent open-source tool and is **not** affiliated with Indian Railways or IRCTC. When `RAPIDAPI_KEY` is not set, all train positions are simulated for demonstration and clearly labeled in the UI and API responses.
+RailPulse India is an independent open-source project and is not affiliated with Indian Railways or IRCTC. When no live API key is configured, train status is simulated for demonstration and labeled clearly in the UI and API responses.
