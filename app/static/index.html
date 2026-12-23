@@ -368,6 +368,13 @@
           <div class="ticket-controls">
             <div id="delay-pill" class="led-status on-time">ON TIME</div>
             <div class="mini-actions">
+              <button id="tickets-btn" class="mini-btn-3d icon-label ticket-cta-btn" type="button" title="Check seat availability & book on IRCTC">
+                <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
+                  <path d="M13 5v2m0 10v2m0-8v2"/>
+                </svg>
+                <span>Tickets</span>
+              </button>
               <button id="refresh-btn" class="mini-btn-3d icon-label" type="button" title="Refresh status (respects smart cache)">
                 <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>
@@ -633,7 +640,83 @@
     </div>
   </footer>
 
+  <!-- Decoupled Tickets & IRCTC Booking Modal -->
+  <div id="ticket-modal-backdrop" class="tk-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tk-title">
+    <div class="tk-modal">
+      <div class="tk-modal-head">
+        <div class="header-with-icon">
+          <span class="section-icon accent-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
+              <path d="M13 5v2m0 10v2m0-8v2"/>
+            </svg>
+          </span>
+          <div>
+            <h3 id="tk-title">Tickets &amp; Availability</h3>
+            <p id="tk-subtitle" class="muted-sm"></p>
+          </div>
+        </div>
+        <button id="tk-close-btn" class="icon-btn-3d" type="button" aria-label="Close tickets dialog">✕</button>
+      </div>
+
+      <form id="tk-check-form" class="tk-form" autocomplete="off">
+        <div class="tk-field">
+          <label class="lcd-label" for="tk-from">From</label>
+          <input id="tk-from" class="tk-input" type="text" placeholder="NDLS" maxlength="10" />
+        </div>
+        <div class="tk-field">
+          <label class="lcd-label" for="tk-to">To</label>
+          <input id="tk-to" class="tk-input" type="text" placeholder="MMCT" maxlength="10" />
+        </div>
+        <div class="tk-field">
+          <label class="lcd-label" for="tk-date">Date</label>
+          <input id="tk-date" class="tk-input" type="date" />
+        </div>
+        <div class="tk-field">
+          <label class="lcd-label" for="tk-class">Class</label>
+          <select id="tk-class" class="tk-input">
+            <option value="3A" selected>3A (AC 3-Tier)</option>
+            <option value="2A">2A (AC 2-Tier)</option>
+            <option value="1A">1A (First AC)</option>
+            <option value="3E">3E (AC Economy)</option>
+            <option value="SL">SL (Sleeper)</option>
+            <option value="CC">CC (Chair Car)</option>
+            <option value="EC">EC (Exec Chair)</option>
+            <option value="2S">2S (Second Sitting)</option>
+          </select>
+        </div>
+        <div class="tk-field">
+          <label class="lcd-label" for="tk-quota">Quota</label>
+          <select id="tk-quota" class="tk-input">
+            <option value="GN" selected>GN (General)</option>
+            <option value="TQ">TQ (Tatkal)</option>
+            <option value="PT">PT (Premium Tatkal)</option>
+            <option value="LD">LD (Ladies)</option>
+            <option value="SS">SS (Senior Citizen)</option>
+          </select>
+        </div>
+        <button id="tk-check-btn" class="btn-3d btn-sm tk-submit" type="submit">Check Seats</button>
+      </form>
+
+      <div id="tk-result-box" class="tk-result-box hidden"></div>
+
+      <div class="tk-actions">
+        <a id="tk-irctc-link" class="btn-3d btn-sm icon-label tk-link-btn" href="https://www.irctc.co.in/nget/train-search" target="_blank" rel="noopener noreferrer">
+          <span>Book on IRCTC</span>
+          <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+          </svg>
+        </a>
+        <a id="tk-confirmtkt-link" class="mini-btn-3d icon-label tk-link-btn" href="https://www.confirmtkt.com/" target="_blank" rel="noopener noreferrer">
+          <span>Check Seats on ConfirmTkt</span>
+        </a>
+        <button id="tk-copy-btn" class="mini-btn-3d hidden" type="button">Copy Trip Details</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/static/voice.js" defer></script>
+  <script src="/static/tickets.js" defer></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

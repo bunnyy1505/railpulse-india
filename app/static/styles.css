@@ -2081,6 +2081,168 @@ input[type="text"]::placeholder {
   .voice-select { max-width: 145px; }
 }
 
+/* Decoupled Ticket & IRCTC Booking Modal */
+.ticket-cta-btn {
+  border-color: rgba(234, 88, 12, 0.38);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.between-cta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 112px;
+}
+
+.tk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(6, 11, 20, 0.56);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.tk-modal {
+  width: min(620px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  padding: 1.35rem 1.4rem;
+  box-shadow: var(--shadow-3d);
+}
+
+.tk-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 1.1rem;
+}
+
+.tk-modal-head h3 {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 850;
+}
+
+.tk-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+  align-items: end;
+}
+
+.tk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.tk-input {
+  width: 100%;
+  border: none;
+  background: var(--well);
+  color: var(--text);
+  border-radius: 11px;
+  padding: 0.62rem 0.72rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-inset);
+  outline: none;
+}
+
+[data-theme="dark"] .tk-input {
+  color-scheme: dark;
+}
+
+.tk-submit {
+  width: 100%;
+  height: 38px;
+}
+
+.tk-result-box {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tk-message {
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  border: 1px solid var(--border);
+}
+
+.tk-message.live { background: var(--green-soft); color: var(--green); border-color: rgba(16, 185, 129, 0.28); }
+.tk-message.info { background: var(--well); color: var(--text); }
+.tk-message.warn { background: var(--amber-soft); color: var(--text); border-color: rgba(217, 119, 6, 0.3); }
+
+.tk-days-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.6rem;
+}
+
+.tk-day-tile {
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  background: var(--well);
+  box-shadow: var(--shadow-inset);
+  text-align: center;
+}
+
+.tk-day-date {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+
+.tk-day-fare {
+  font-size: 0.9rem;
+  font-weight: 800;
+  margin-top: 0.22rem;
+}
+
+.tk-summary-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  padding: 0.45rem 0.72rem;
+  text-align: center;
+}
+
+.tk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 1.15rem;
+  padding-top: 0.95rem;
+  border-top: 1px solid var(--border);
+}
+
+.tk-link-btn {
+  text-decoration: none;
+}
+
+@media (max-width: 600px) {
+  .tk-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tk-submit { grid-column: span 2; }
+  .between-cta-stack { flex-direction: row; }
+}
+
 /* Enhanced SVG Icons & Section Badges */
 .icon-label {
   display: inline-flex;

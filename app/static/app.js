@@ -3,6 +3,9 @@
 
   const state = {
     currentTrain: null,
+    currentTrainName: "",
+    currentFrom: "",
+    currentTo: "",
     currentDate: null,
     autoRefreshTimer: null,
     searchDebounce: null,
@@ -407,6 +410,10 @@
 
     $("train-name").textContent = data.train_name;
     $("train-route").textContent = `${data.source_name} (${data.source_code}) → ${data.destination_name} (${data.destination_code})`;
+    state.currentTrainName = data.train_name || "";
+    state.currentFrom = data.source_code || "";
+    state.currentTo = data.destination_code || "";
+    state.currentDate = data.journey_date || state.currentDate;
 
     const delayPill = $("delay-pill");
     delayPill.className = `led-status ${severityClass(data.delay_severity)}`;
@@ -1091,7 +1098,8 @@
       timing.appendChild(mid);
       timing.appendChild(arrBox);
 
-      // Right: Track Live CTA
+      // Right: Track Live + Tickets actions
+      const ctaStack = el("div", "between-cta-stack");
       const trackBtn = el("button", "btn-3d btn-sm", "Track Live");
       trackBtn.type = "button";
       trackBtn.addEventListener("click", () => {
@@ -1100,9 +1108,26 @@
         $("dashboard").scrollIntoView({ behavior: "smooth", block: "start" });
       });
 
+      const tkBtn = el("button", "mini-btn-3d ticket-cta-btn", "Tickets");
+      tkBtn.type = "button";
+      tkBtn.addEventListener("click", () => {
+        if (window.RailPulseTickets) {
+          window.RailPulseTickets.open({
+            train: tr.train_number,
+            trainName: tr.train_name,
+            from: tr.from_code,
+            to: tr.to_code,
+            date: data.journey_date || null,
+          });
+        }
+      });
+
+      ctaStack.appendChild(trackBtn);
+      ctaStack.appendChild(tkBtn);
+
       row.appendChild(info);
       row.appendChild(timing);
-      row.appendChild(trackBtn);
+      row.appendChild(ctaStack);
       list.appendChild(row);
     }
     card.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -1209,6 +1234,21 @@
       // Honor server cache & cooldown so manual clicks never waste API quota.
       if (state.currentTrain) fetchTrainStatus(state.currentTrain, state.currentDate, false);
     });
+
+    const ticketsBtn = $("tickets-btn");
+    if (ticketsBtn) {
+      ticketsBtn.addEventListener("click", () => {
+        if (state.currentTrain && window.RailPulseTickets) {
+          window.RailPulseTickets.open({
+            train: state.currentTrain,
+            trainName: state.currentTrainName,
+            from: state.currentFrom,
+            to: state.currentTo,
+            date: state.currentDate,
+          });
+        }
+      });
+    }
 
     $("share-btn").addEventListener("click", async () => {
       try {
