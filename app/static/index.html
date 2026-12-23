@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RailPulse India — Live Indian Train Status &amp; AI Delay Forecast</title>
   <meta name="description" content="Check live running status of Indian Railways trains with a clean 3D route tracker, real-time station ETAs, platforms, and AI arrival delay forecasts." />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -497,9 +498,18 @@
               <p class="muted-sm">Geo-projected India rail corridor with real-time progress beacon</p>
             </div>
           </div>
-          <span id="map-route-pill" class="plate-type">--</span>
+          <div class="map-controls">
+            <span id="map-route-pill" class="plate-type">--</span>
+            <button id="map-focus-btn" class="mini-btn-3d icon-label" type="button" title="Zoom to live train position">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/>
+              </svg>
+              <span>Center</span>
+            </button>
+            <button id="map-fit-btn" class="mini-btn-3d" type="button" title="Fit entire route">Fit</button>
+          </div>
         </div>
-        <div id="corridor-map" class="corridor-map"></div>
+        <div id="corridor-map" class="corridor-map corridor-map-live"></div>
       </article>
 
       <!-- 3D Coach Composition Strip -->
@@ -715,6 +725,8 @@
     </div>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+  <script src="/static/corridor-map.js" defer></script>
   <script src="/static/voice.js" defer></script>
   <script src="/static/tickets.js" defer></script>
   <script src="/static/app.js"></script>
