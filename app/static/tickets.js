@@ -1,7 +1,7 @@
 /*
  * RailPulse India — Decoupled Ticket Availability & IRCTC Booking Modal
  * Exposes window.RailPulseTickets.open({ train, trainName, from, to, date }).
- * Completely independent from live tracking, caching, and voice modules.
+ * Live-syncs booking links and copy summary whenever any field changes.
  */
 (() => {
   const modalState = {
@@ -40,6 +40,37 @@
     return "late";
   }
 
+  function formatDDMMYYYY(isoDate) {
+    const parts = String(isoDate || "").split("-");
+    return parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : isoDate;
+  }
+
+  function syncLinksFromInputs() {
+    const src = ($("tk-from")?.value || modalState.from || "").trim().toUpperCase();
+    const dst = ($("tk-to")?.value || modalState.to || "").trim().toUpperCase();
+    const dateVal = $("tk-date")?.value || modalState.date || todayIST();
+    const cls = ($("tk-class")?.value || "3A").toUpperCase();
+    const quota = ($("tk-quota")?.value || "GN").toUpperCase();
+    const ddmmyyyy = formatDDMMYYYY(dateVal);
+
+    modalState.from = src;
+    modalState.to = dst;
+    modalState.date = dateVal;
+    modalState.copySummary = `Train ${modalState.train} | ${src || "SRC"} → ${dst || "DST"} | ${ddmmyyyy} | Class ${cls} | Quota ${quota}`;
+
+    const irctcLink = $("tk-irctc-link");
+    if (irctcLink) irctcLink.href = "https://www.irctc.co.in/nget/train-search";
+
+    const confirmLink = $("tk-confirmtkt-link");
+    if (confirmLink && src.length >= 2 && dst.length >= 2) {
+      const qs = new URLSearchParams({ src, dst, doj: ddmmyyyy, quota, class: cls });
+      confirmLink.href = `https://www.confirmtkt.com/rbooking-d/trains/from/${encodeURIComponent(src)}/to/${encodeURIComponent(dst)}/${encodeURIComponent(ddmmyyyy)}?${qs.toString()}`;
+    }
+
+    const summaryEl = $("tk-live-summary");
+    if (summaryEl) summaryEl.textContent = modalState.copySummary;
+  }
+
   function closeModal() {
     const backdrop = $("ticket-modal-backdrop");
     if (backdrop) backdrop.classList.add("hidden");
@@ -50,21 +81,21 @@
     const resultHost = $("tk-result-box");
     const irctcLink = $("tk-irctc-link");
     const confirmLink = $("tk-confirmtkt-link");
-    const copyBtn = $("tk-copy-btn");
     if (!resultHost) return;
 
     resultHost.replaceChildren();
     resultHost.classList.remove("hidden");
 
     const booking = data.booking || {};
-    modalState.copySummary = booking.copy_summary || `${modalState.train} | ${modalState.from} → ${modalState.to} | ${modalState.date}`;
-
+    if (booking.copy_summary) modalState.copySummary = booking.copy_summary;
     if (irctcLink && booking.irctc_url) irctcLink.href = booking.irctc_url;
     if (confirmLink && booking.confirmtkt_url) confirmLink.href = booking.confirmtkt_url;
-    if (copyBtn) copyBtn.classList.remove("hidden");
 
-    const msgBox = el("div", `tk-message ${data.live_available ? "live" : "info"}`, data.message);
-    resultHost.appendChild(msgBox);
+    const tone = data.live_available ? "live" : "info";
+    const msg = data.live_available
+      ? data.message
+      : "Direct seat counts aren't included on the free RailRadar tier — use the buttons below to view live seats and book immediately.";
+    resultHost.appendChild(el("div", `tk-message ${tone}`, msg));
 
     if (data.live_available && Array.isArray(data.days) && data.days.length > 0) {
       const grid = el("div", "tk-days-grid");
@@ -80,20 +111,19 @@
     }
 
     const summaryPill = el("div", "tk-summary-pill", modalState.copySummary);
+    summaryPill.id = "tk-live-summary";
     resultHost.appendChild(summaryPill);
   }
 
   async function fetchAvailability() {
-    const train = modalState.train;
-    const fromCode = ($("tk-from").value || modalState.from).trim().toUpperCase();
-    const toCode = ($("tk-to").value || modalState.to).trim().toUpperCase();
-    const dateVal = $("tk-date").value || todayIST();
+    syncLinksFromInputs();
+    const { train, from: fromCode, to: toCode, date: dateVal } = modalState;
     const cls = $("tk-class").value || "3A";
     const quota = $("tk-quota").value || "GN";
 
     if (!train || fromCode.length < 2 || toCode.length < 2) {
       const box = $("tk-result-box");
-      box.replaceChildren(el("div", "tk-message warn", "Enter valid boarding and destination station codes (e.g. NDLS and MMCT)."));
+      box.replaceChildren(el("div", "tk-message warn", "Enter valid From and To station codes (e.g. NDLS and MMCT)."));
       box.classList.remove("hidden");
       return;
     }
@@ -123,7 +153,7 @@
       renderResult(payload);
     } catch {
       const box = $("tk-result-box");
-      box.replaceChildren(el("div", "tk-message warn", "Network error while checking ticket availability."));
+      box.replaceChildren(el("div", "tk-message warn", "Network error while checking seat availability. Open IRCTC below directly."));
       box.classList.remove("hidden");
     } finally {
       btn.disabled = false;
@@ -146,19 +176,11 @@
     $("tk-from").value = modalState.from;
     $("tk-to").value = modalState.to;
     $("tk-date").value = modalState.date;
-    $("tk-result-box").classList.add("hidden");
-    $("tk-result-box").replaceChildren();
+    $("tk-copy-btn").classList.remove("hidden");
 
-    // Update instant redirect URLs even before checking availability
-    $("tk-irctc-link").href = "https://www.irctc.co.in/nget/train-search";
-    const dParts = modalState.date.split("-");
-    const ddmmyyyy = dParts.length === 3 ? `${dParts[2]}-${dParts[1]}-${dParts[0]}` : modalState.date;
-    const qs = new URLSearchParams({ src: modalState.from, dst: modalState.to, doj: ddmmyyyy, quota: $("tk-quota").value, class: $("tk-class").value });
-    $("tk-confirmtkt-link").href = `https://www.confirmtkt.com/rbooking-d/trains/from/${modalState.from}/to/${modalState.to}/${ddmmyyyy}?${qs.toString()}`;
-
+    syncLinksFromInputs();
     backdrop.classList.remove("hidden");
     document.body.style.overflow = "hidden";
-    // Trigger availability check automatically on open
     fetchAvailability();
   }
 
@@ -174,19 +196,28 @@
       if (e.key === "Escape" && !backdrop.classList.contains("hidden")) closeModal();
     });
 
+    for (const id of ["tk-from", "tk-to", "tk-date", "tk-class", "tk-quota"]) {
+      const node = $(id);
+      if (node) {
+        node.addEventListener("input", syncLinksFromInputs);
+        node.addEventListener("change", syncLinksFromInputs);
+      }
+    }
+
     $("tk-check-form").addEventListener("submit", (e) => {
       e.preventDefault();
       fetchAvailability();
     });
 
     $("tk-copy-btn").addEventListener("click", async () => {
+      syncLinksFromInputs();
       try {
         await navigator.clipboard.writeText(modalState.copySummary);
         const btn = $("tk-copy-btn");
         btn.textContent = "Copied!";
         setTimeout(() => { btn.textContent = "Copy Trip Details"; }, 1600);
       } catch {
-        // Ignore clipboard errors
+        // Fallback silently
       }
     });
   }
