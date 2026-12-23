@@ -59,7 +59,7 @@ CONVERSATIONAL_STOPWORDS: set[str] = {
     "tell", "me", "about", "position", "location", "train", "trains", "expected", "scheduled",
     "right", "now", "today", "please", "plz", "can", "you", "check", "find", "show", "get", "track",
     "will", "when", "what", "time", "reach", "arrive", "arrival", "eta", "late", "delay", "delayed",
-    "on", "punctual", "forecast", "predict", "catch", "up", "recover", "any", "route", "stops",
+    "punctual", "forecast", "predict", "catch", "up", "recover", "any", "route", "stops",
     "schedule", "timetable", "stations", "halt", "platform", "pf", "next", "coach", "bogie", "rake",
     "formation", "engine", "speed", "fast", "how", "many", "much", "going", "moving", "this", "that",
     "it", "its", "my", "our", "and", "or", "with", "does", "do", "did", "has", "have", "by", "be",
