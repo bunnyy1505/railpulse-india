@@ -91,11 +91,9 @@
     if (irctcLink && booking.irctc_url) irctcLink.href = booking.irctc_url;
     if (confirmLink && booking.confirmtkt_url) confirmLink.href = booking.confirmtkt_url;
 
-    const tone = data.live_available ? "live" : "info";
-    const msg = data.live_available
-      ? data.message
-      : "Direct seat counts aren't included on the free RailRadar tier — use the buttons below to view live seats and book immediately.";
-    resultHost.appendChild(el("div", `tk-message ${tone}`, msg));
+    if (data.live_available && data.message) {
+      resultHost.appendChild(el("div", "tk-message live", data.message));
+    }
 
     if (data.live_available && Array.isArray(data.days) && data.days.length > 0) {
       const grid = el("div", "tk-days-grid");
