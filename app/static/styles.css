@@ -1846,8 +1846,23 @@ input[type="text"]::placeholder {
   transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
-.between-row:hover {
-  transform: translateY(-1px);
+.between-row-clickable {
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.between-row-clickable:hover,
+.between-row-clickable:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(13, 148, 136, 0.45);
+  background: var(--surface-soft);
+  outline: none;
+}
+
+.between-tk-btn {
+  white-space: nowrap;
+  padding: 0.42rem 0.9rem;
 }
 
 .between-train-title {

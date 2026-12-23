@@ -1040,7 +1040,7 @@
     card.classList.remove("hidden");
     $("between-title").textContent = `${data.from_name} (${data.from_code}) → ${data.to_name} (${data.to_code})`;
     const dateNote = data.journey_date ? ` on ${data.journey_date}` : "";
-    $("between-subtitle").textContent = `${data.count} train(s) found${dateNote}${data.cached ? " · cached" : ""}`;
+    $("between-subtitle").textContent = `${data.count} train(s) found${dateNote}${data.cached ? " · cached" : ""} · click any train to view status`;
 
     const badge = $("between-source-badge");
     badge.textContent = data.is_demo ? "DEMO" : (data.cached ? "LIVE • CACHED" : "LIVE FEED");
@@ -1063,7 +1063,23 @@
     const dayLetters = ["M", "T", "W", "T", "F", "S", "S"];
 
     for (const tr of data.trains) {
-      const row = el("div", "between-row");
+      const row = el("div", "between-row between-row-clickable");
+      row.setAttribute("role", "button");
+      row.setAttribute("tabindex", "0");
+      row.title = `Click to view status for ${tr.train_number} ${tr.train_name}`;
+
+      const openTrain = () => {
+        $("train-input").value = tr.train_number;
+        fetchTrainStatus(tr.train_number, data.journey_date || null, false);
+        $("dashboard").scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      row.addEventListener("click", openTrain);
+      row.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          openTrain();
+        }
+      });
 
       // Left: badges, name, running days
       const info = el("div");
@@ -1102,19 +1118,11 @@
       timing.appendChild(mid);
       timing.appendChild(arrBox);
 
-      // Right: Track Live + Tickets actions
-      const ctaStack = el("div", "between-cta-stack");
-      const trackBtn = el("button", "btn-3d btn-sm", "Track Live");
-      trackBtn.type = "button";
-      trackBtn.addEventListener("click", () => {
-        $("train-input").value = tr.train_number;
-        fetchTrainStatus(tr.train_number, data.journey_date || null, false);
-        $("dashboard").scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-
-      const tkBtn = el("button", "mini-btn-3d ticket-cta-btn", "Tickets");
+      // Right: single clean Tickets action (clicking anywhere else on the row opens the train)
+      const tkBtn = el("button", "mini-btn-3d ticket-cta-btn between-tk-btn", "Tickets");
       tkBtn.type = "button";
-      tkBtn.addEventListener("click", () => {
+      tkBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
         if (window.RailPulseTickets) {
           window.RailPulseTickets.open({
             train: tr.train_number,
@@ -1126,12 +1134,9 @@
         }
       });
 
-      ctaStack.appendChild(trackBtn);
-      ctaStack.appendChild(tkBtn);
-
       row.appendChild(info);
       row.appendChild(timing);
-      row.appendChild(ctaStack);
+      row.appendChild(tkBtn);
       list.appendChild(row);
     }
     card.scrollIntoView({ behavior: "smooth", block: "nearest" });
