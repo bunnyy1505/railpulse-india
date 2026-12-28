@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="preload" href="/static/jakarta.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="preload" href="/static/valley.webp" as="image" />
   <script src="/static/express.js" defer></script>
 </head>
 <body>
@@ -63,10 +64,20 @@
     <section class="hero">
       <div class="panorama">
         <dialog open id="hero-stage" aria-label="Mountain express model">
-          <div class="sky" aria-hidden="true"></div>
-          <canvas tabindex="0" role="img" aria-label="Train on a mountain bridge. Drag or use arrow keys to rotate, plus and minus to zoom, Home to reset."></canvas>
+
+          <canvas tabindex="0" role="img" aria-label="Mountain express in motion. Press Space to pause or play, drag or use arrow keys to rotate, plus and minus to zoom, Home to reset."></canvas>
           <div class="view-tools" role="group" aria-label="3D camera">
             <span class="drag-tip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8 3 12l4 4m10-8 4 4-4 4M3 12h18"/></svg> Drag to rotate</span>
+            <button type="button" data-play aria-label="Pause train motion" title="Pause train motion">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path class="pause-mark" d="M5 4h5v16H5zm9 0h5v16h-5z"/><path class="play-mark" d="M6 3 21 12 6 21z"/>
+              </svg>
+            </button>
+            <button type="button" data-camera aria-label="Watch from trackside" title="Watch from trackside" aria-pressed="false">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h3l1.5-3h7L17 7h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/>
+              </svg>
+            </button>
             <button type="button" data-farther title="Zoom out" aria-label="Zoom out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
             <button type="button" data-closer title="Zoom in" aria-label="Zoom in"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
             <button type="button" data-reset title="Reset camera" aria-label="Reset camera"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg></button>
