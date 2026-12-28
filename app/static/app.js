@@ -267,7 +267,7 @@
       $("ai-answer-text").textContent = data.answer;
       $("ai-answer-meta").textContent = `Intent: ${data.intent} · ${data.answer_source}`;
       renderChatThread();
-      renderAiSuggestions(data.suggestions || []);
+      renderAiSuggestions(data.journey_options?.length ? data.journey_options : data.suggestions || [], data.service_date);
       renderAiQuickActions(data.live_status || null);
       renderFollowUps(data.follow_ups || []);
       $("ask-input").value = "";
@@ -305,7 +305,7 @@
     thread.scrollTop = thread.scrollHeight;
   }
 
-  function renderAiSuggestions(suggestions) {
+  function renderAiSuggestions(suggestions, serviceDate) {
     const wrap = $("ai-suggestions");
     if (!wrap) return;
     wrap.replaceChildren();
@@ -314,7 +314,7 @@
       return;
     }
     wrap.classList.remove("hidden");
-    wrap.appendChild(el("span", "ai-sugg-label", "Similar trains:"));
+    wrap.appendChild(el("span", "ai-sugg-label", suggestions[0].from_code ? "Track train" : "Similar trains:"));
     for (const s of suggestions) {
       const btn = el("button", "ai-train-pill");
       btn.type = "button";
@@ -322,6 +322,10 @@
       const shortRoute = s.source_code && s.destination_code ? ` · ${s.source_code}→${s.destination_code}` : "";
       btn.appendChild(el("span", "", `${s.train_name}${shortRoute}`));
       btn.addEventListener("click", () => {
+        if (s.from_code) {
+          fetchTrainStatus(s.train_number, serviceDate || null, false);
+          return;
+        }
         submitAskQuestion(`Status of ${s.train_number} ${s.train_name}`);
       });
       wrap.appendChild(btn);
