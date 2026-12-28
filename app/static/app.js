@@ -113,11 +113,12 @@
       const text = $("feed-pill-text");
       if (data.is_demo_default) {
         pill.classList.remove("live");
-        text.textContent = `Demo Feed (IST Simulated) · Model: ${data.delay_model_version}`;
+        text.textContent = `Demo mode · Simulated trains`;
       } else {
         pill.classList.add("live");
-        text.textContent = `Live Feed (${data.provider}) · Model: ${data.delay_model_version}`;
+        text.textContent = `Live train tracking`;
       }
+      pill.title = `Provider: ${data.provider} · Forecast: ${data.delay_model_version}`;
       const snaps = data.telemetry?.snapshots ?? 0;
       const saved = data.cache_stats?.saved_calls ?? 0;
       const hitRate = data.cache_stats?.hit_rate_pct ?? 0;
@@ -136,8 +137,19 @@
       const wrap = $("popular-chips");
       wrap.replaceChildren();
       for (const t of data.results || []) {
-        const routeChip = `${t.train_number} · ${t.source_code} → ${t.destination_code}`;
-        const btn = el("button", "chip-btn", routeChip);
+        const btn = el("button", "chip-btn");
+        btn.innerHTML = `
+          <span class="train-id">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <rect x="5" y="2" width="14" height="16" rx="4"/><path d="M5 11h14M8 15h1m6 0h1M9 18l-3 4m9-4 3 4"/>
+            </svg>
+          </span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 18 18 6M6 6h12v12"/>
+          </svg>`;
+        btn.querySelector(".train-id").append(t.train_number);
+        btn.append(el("span", "quick-name", t.train_name),
+                   el("span", "quick-route", `${t.source_code}  →  ${t.destination_code}`));
         btn.type = "button";
         btn.title = t.train_name;
         btn.addEventListener("click", () => {
@@ -146,6 +158,26 @@
         });
         wrap.appendChild(btn);
       }
+      const row = wrap.closest(".quick-row");
+      if (!row || !wrap.childElementCount) return;
+      row.hidden = false;
+      const prev = row.querySelector("[data-prev]");
+      const next = row.querySelector("[data-next]");
+      const sync = () => {
+        prev.disabled = wrap.scrollLeft < 1;
+        next.disabled = wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 1;
+      };
+      function slide(direction) {
+        const step = wrap.firstElementChild.offsetWidth + parseFloat(getComputedStyle(wrap).columnGap);
+        const page = Math.max(1, Math.round(wrap.clientWidth / step));
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        wrap.scrollBy({ left: direction * page * step, behavior: reduced ? "instant" : "smooth" });
+      }
+      prev.addEventListener("click", () => slide(-1));
+      next.addEventListener("click", () => slide(1));
+      wrap.addEventListener("scroll", sync, { passive: true });
+      new ResizeObserver(sync).observe(wrap);
+      sync();
     } catch {
       // Ignore silently on initial load
     }
@@ -388,7 +420,9 @@
     $("dashboard").classList.remove("hidden");
     const heroStage = $("hero-stage");
     if (heroStage) heroStage.classList.add("compact");
-    showNotice(data.warning || "");
+    showNotice(data.is_demo && data.data_source === "demo"
+      ? "Demo mode · Times and positions are simulated in Indian Standard Time."
+      : data.warning || "");
 
     $("train-number-badge").textContent = data.train_number;
     $("train-type-badge").textContent = data.train_type;
@@ -951,6 +985,9 @@
   }
 
   function setActiveSearchTab(mode) {
+    document.querySelectorAll(".mode-switch [role=tab]").forEach(tab => {
+      tab.tabIndex = tab.id === "tab-" + mode ? 0 : -1;
+    });
     $("tab-track").classList.toggle("active", mode === "track");
     $("tab-between").classList.toggle("active", mode === "between");
     $("tab-ask").classList.toggle("active", mode === "ask");
@@ -1147,9 +1184,19 @@
   }
 
   function initEvents() {
-    $("tab-track").addEventListener("click", () => setActiveSearchTab("track"));
-    $("tab-between").addEventListener("click", () => setActiveSearchTab("between"));
-    $("tab-ask").addEventListener("click", () => setActiveSearchTab("ask"));
+    const modes = ["track", "between", "ask"];
+    modes.forEach((mode, index) => {
+      const tab = $("tab-" + mode);
+      tab.addEventListener("click", () => setActiveSearchTab(mode));
+      tab.addEventListener("keydown", event => {
+        const keys = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: modes.length - 1 };
+        if (!Object.hasOwn(keys, event.key)) return;
+        event.preventDefault();
+        const next = modes[(keys[event.key] + modes.length) % modes.length];
+        setActiveSearchTab(next);
+        $("tab-" + next).focus();
+      });
+    });
 
     $("between-form").addEventListener("submit", handleBetweenSubmit);
     $("swap-stations-btn").addEventListener("click", () => {
