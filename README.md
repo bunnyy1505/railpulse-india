@@ -1,65 +1,83 @@
 # RailPulse India
 
-Live Indian Railways status tracker with an interactive corridor map, coach formation view, `From → To` search, delay forecasting, multilingual voice assistant (`EN` / `हिन्दी`), and IRCTC booking redirects.
+Track an Indian Railways train, compare direct services and estimate arrival delays. The app runs locally with a simulated feed. Connect a supported rail data provider for live status.
 
-**Live demo:** https://railpulse-india.onrender.com
+[Open the demo](https://railpulse-india.onrender.com) · [API docs](https://railpulse-india.onrender.com/docs) · [Check the active feed and model](https://railpulse-india.onrender.com/api/health)
 
-## Key Features
+![RailPulse showing a simulated journey from New Delhi to Mumbai Central](docs/dashboard.jpg)
 
-- **Live Train Status (`GET /api/trains/{number}/status`)**
-  - On-demand fetching (no idle polling by default), shareable URLs (`/?train=12952`)
-  - Real-time delay, speed gauge, progress ring, scheduled vs. expected IST timings, platform, and halt duration
-  - Clean halt filtering (strips non-halt passing cabins returned by upstream feeds)
-- **Interactive Corridor Map (`app/static/corridor-map.js`)**
-  - Leaflet map with automatic Day (`CartoDB Voyager`) / Night (`Dark Matter`) tile switching
-  - Animated route line, bearing-rotated pulsing train beacon, clickable station popups, `Center` and `Fit` controls, and SVG fallback
-- **Coach Position Strip**
-  - Color-coded formation parsed directly from live `coachPosition` data (engine, 1AC/Exec, 2AC, 3AC/CC, Pantry, Sleeper, General/Luggage)
-- **Find Trains Between Stations (`From → To`)**
-  - Live all-India station autocomplete (`GET /api/stations/search`), station swap, and date/weekday filtering (`GET /api/trains/between`)
-  - Click any result row to open that train's status card
-- **Delay Forecast Engine (`app/services/delay_predictor.py`)**
-  - Pure-Python runtime predicting final delay, recovery vs. risk shift, congestion risk, and P10–P90 uncertainty band
-  - Retrainable via `scripts/train_delay_model.py` (`--bootstrap` or `--from-db data/telemetry.db`)
-- **Multilingual Voice AI Assistant (`POST /api/ask`)**
-  - Recognizes train numbers, full/partial train names across India, Hindi/Devanagari names, and Hinglish filler phrases
-  - Multi-turn follow-up context via active train and recent history (`app/data/manual_follow_ups.json` for optional manual preset chips)
-  - Optional Gemini or OpenAI synthesis strictly grounded in live JSON, with deterministic English & Hindi fallbacks
-  - Browser-native Web Speech API (`en-IN` / `hi-IN`) with neural voice ranking, voice picker, and railway pronunciation cleanup
-- **Tickets & IRCTC Module (`app/services/tickets.py`, `app/routers/tickets.py`, `app/static/tickets.js`)**
-  - Decoupled availability checker (5-min cache) with live-synced trip summary, `Book on IRCTC`, `Check Seats on ConfirmTkt`, and `Copy Trip Details`
-  - Shows an honest notice when the configured RailRadar plan does not include `/seats` (`403 PLAN_UPGRADE_REQUIRED`)
+## Try it
 
-## Caching & Quota Optimization
+- **Track Train** — enter `12952` to see the route, next halt, coach positions when available, and projected delay. Share a result with `/?train=12952`.
+- **From → To** — search by station or city, then filter scheduled trains by date.
+- **Ask AI** — type or speak “Trains from Delhi to Mumbai tomorrow” or “NDLS से MMCT तक कल”. Select a train to open its status for that service date. Ask “Where is 12952?” for a single train.
+- **Tickets** — open an external booking page. Seat availability depends on the provider plan.
 
-| Layer | TTL | Notes |
-| --- | --- | --- |
-| Live status (`IN_TRANSIT`) | `120s` | Fresh tracking while coalescing concurrent requests |
-| Live status (`NOT_STARTED`) | `600s` | Train has not departed origin yet |
-| Live status (`ARRIVED` / `CANCELLED`) | `3600s` | Final state |
-| Refresh cooldown | `30s` | Prevents `?refresh=true` quota bursts |
-| Stale-while-error | `600s` | Serves last real position on `429` or timeout |
-| Routes, train & station search | `86400s` | Static metadata cached 24 hours |
-| Between-stations results | `3600s` | Weekday filtering runs locally |
-| Seat availability | `300s` | Isolated ticket cache |
+![A demo journey search showing departure, overnight arrival and a clickable train](docs/planner.jpg)
 
-Concurrent cache misses for the same train share a single upstream request via `asyncio.Future` singleflight coalescing.
+## Run locally
 
-## Local Setup
+Use Python 3.12. In PowerShell, run the following from the repository root.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env
-.\.venv\Scripts\uvicorn.exe app.main:app --reload
+python -m pip install -r requirements.txt
+python scripts/train_delay_model.py --bootstrap
+python -m uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000 (API docs at http://localhost:8000/docs).
+Open [RailPulse](http://localhost:8000) or [Swagger](http://localhost:8000/docs). No keys are needed for the demo. Run the tests with `python -m pytest -q`.
+
+For Docker, run `docker compose up --build -d`. The image builds its own synthetic model in `bootstrap/`, outside the mounted `models/` directory. Render uses the Dockerfile and [render.yaml](render.yaml).
+
+## How it works
+
+```mermaid
+flowchart TD
+    UI["Browser and voice input"] --> API["FastAPI"]
+    API --> Q["Assistant"]
+    Q --> P["LangGraph direct journey planner"]
+    P --> R["Rail service and cache"]
+    Q --> R
+    API --> R
+    R --> F["Live provider or demo"]
+    R --> M["Delay forecast"]
+    R --> D["SQLite snapshots"]
+    D --> T["Offline training"]
+    T --> M
+```
+
+The planner checks station names and codes, then calls the timetable tool. It shows up to three direct services, shortest known duration first. City names use a primary station, so try exact codes for other terminals. Dates refer to the train’s origin service day. Times are in IST. A `+1d` marker means arrival the next day.
+
+The planner works without an LLM. For individual train questions, Gemini or OpenAI can optionally phrase an answer using the retrieved status. Browser speech support varies by device.
+
+## How accurate is the forecast?
+
+The bundled Ridge model uses **synthetic data**. These results measure performance on generated examples only. Accuracy on real journeys is still unknown.
+
+| Validation measure | Result |
+| --- | ---: |
+| Training / held-out examples | 960 / 240 |
+| Mean absolute error if the current delay stays unchanged | 12.06 min |
+| Ridge mean absolute error | 5.30 min |
+| Ridge root mean squared error | 6.76 min |
+| Ridge R² | 0.8476 |
+
+Reproduce these figures with `python scripts/train_delay_model.py --bootstrap` (seed 42). The output JSON contains the metrics. Validation and the running app use the same rounded Ridge coefficients and scoring function. The displayed uncertainty range is an estimate, with no measured real-world coverage yet.
+
+### Evaluate with real trips
+
+1. Configure a live provider and enable telemetry. Keep `data/telemetry.db` on persistent storage. Tracking is on demand, so capture both in-transit and arrived status for the same train and journey date.
+2. Collect at least 30 paired in-transit snapshots across two or more service dates. Run `python scripts/train_delay_model.py --from-db data/telemetry.db --output models/candidate.json`.
+3. Inspect `metrics` in the candidate file. Compare `mae` against `baseline_mae` on later dates. Demo and fallback simulations are excluded. All snapshots from one service date stay together. Each snapshot counts once, so frequently tracked trips carry more weight.
+4. To use the candidate, set `DELAY_MODEL_PATH=models/candidate.json` and restart. In Docker, mount the file inside the container. Check `delay_model_version` at `/api/health`.
+
+By default the app prefers `models/delay_model.json`, then the Docker bootstrap model. If no valid model loads, the app reports `heuristic-v1`. A live rail feed can still use a synthetic forecast model.
 
 ## Environment Variables
 
-See `.env.example` for the full list:
+For optional integrations, copy `.env.example` to `.env` and fill in the relevant keys. Keep credentials out of Git.
 
 - **Live provider priority (`RAIL_PROVIDER=auto`):** `railradar` → `railway_engine` → `rapidapi` → `demo`
   - `RAILRADAR_API_KEY`: `rg_*` key from https://railradar.in (free tier covers live status, schedules, search, and between-stations)
@@ -84,62 +102,20 @@ See `.env.example` for the full list:
 | `GET` | `/api/tickets/availability` | Seat availability check + booking links |
 | `GET` | `/api/tickets/booking-link` | IRCTC / ConfirmTkt links and trip summary |
 
-## Tests & Model Training
+## Caching & Quota Optimization
 
-```powershell
-# Run full suite (37 tests)
-.\.venv\Scripts\pytest.exe -v
+| Layer | TTL | Notes |
+| --- | --- | --- |
+| Live status (`IN_TRANSIT`) | `120s` | Fresh tracking while coalescing concurrent requests |
+| Live status (`NOT_STARTED`) | `600s` | Train has not departed origin yet |
+| Live status (`ARRIVED` / `CANCELLED`) | `3600s` | Final state |
+| Refresh cooldown | `30s` | Prevents `?refresh=true` quota bursts |
+| Stale-while-error | `600s` | Serves last real position on `429` or timeout |
+| Routes, train & station search | `86400s` | Static metadata cached 24 hours |
+| Between-stations results | `3600s` | Weekday filtering runs locally |
+| Seat availability | `300s` | Isolated ticket cache |
 
-# Bootstrap Ridge delay model (pure Python, no numpy/sklearn required)
-python scripts/train_delay_model.py --bootstrap
-
-# Retrain from collected live SQLite snapshots
-python scripts/train_delay_model.py --from-db data/telemetry.db
-```
-
-## Deployment
-
-- **Render:** Connect the repo as a Blueprint; `render.yaml` configures Docker build, health check (`/api/health`), and env vars.
-- **Docker:** `docker compose up --build -d`
-
-## Project Layout
-
-```text
-app/
-├── main.py                    # FastAPI routes and router mounting
-├── config.py                  # Env settings and IST timezone helper
-├── models.py                  # Pydantic schemas
-├── data/
-│   ├── trains_catalog.py      # Curated flagship trains
-│   ├── stations.py            # Local stations and metro hub mapping
-│   ├── station_coords.py      # Coordinate lookup fallback
-│   └── manual_follow_ups.json # Optional manual preset prompts
-├── providers/
-│   ├── base.py                # LiveRailProvider interface
-│   ├── railradar.py           # RailRadar live feed, search & between-stations
-│   ├── railway_engine.py      # Railway Engine adapter
-│   ├── rapidapi.py            # RapidAPI IRCTC adapter
-│   └── demo.py                # IST-synced offline demo provider
-├── routers/
-│   └── tickets.py             # /api/tickets/* router
-├── services/
-│   ├── cache.py               # Thread-safe TTLCache with stale support
-│   ├── rail_service.py        # Adaptive TTL, singleflight & telemetry orchestrator
-│   ├── delay_features.py      # Shared ML features
-│   ├── delay_predictor.py     # Heuristic / trained Ridge forecaster
-│   ├── telemetry.py           # SQLite snapshot logger
-│   ├── nl_query.py            # Train extraction, Hindi/English AI & follow-ups
-│   └── tickets.py             # Seat availability & IRCTC link builder
-└── static/
-    ├── index.html
-    ├── styles.css
-    ├── app.js
-    ├── corridor-map.js        # Leaflet interactive map
-    ├── voice.js               # EN/HI Web Speech voice module
-    └── tickets.js             # Ticket & booking modal
-scripts/train_delay_model.py   # Pure-Python Ridge regression trainer
-tests/                         # 37 unit and API tests
-```
+Concurrent cache misses for the same train share a single upstream request via `asyncio.Future` singleflight coalescing.
 
 ## Disclaimer
 

@@ -367,8 +367,8 @@
     if (askInput) {
       askInput.placeholder =
         currentLang === "hi"
-          ? 'पूछें या बोलें — जैसे "12952 अभी कहाँ है?"'
-          : 'Ask or speak — e.g. "Will 12952 reach Vadodara on time?"';
+          ? 'पूछें या बोलें — जैसे "NDLS से MMCT तक कल"'
+          : 'Ask or speak — e.g. "Trains from Delhi to Mumbai tomorrow"';
     }
     const followInput = $("ai-followup-input");
     if (followInput) {

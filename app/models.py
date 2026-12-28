@@ -183,6 +183,8 @@ class AskRequest(BaseModel):
 
 
 class AskResponse(BaseModel):
+    journey_options: list[BetweenTrainItem] = Field(default_factory=list)
+    service_date: str | None = None
     question: str
     intent: str
     answer: str

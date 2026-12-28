@@ -16,7 +16,7 @@ from typing import Any
 from app.config import IST
 from app.data.trains_catalog import TRAIN_BY_NUMBER
 from app.models import DelayPrediction, StationForecastPoint, StationStatus, TrainLiveStatus, TrainRunState
-from app.services.delay_features import FEATURE_NAMES, priority_score_for_type
+from app.services.delay_features import FEATURE_NAMES, build_features, ridge_minutes
 
 
 # Default domain-calibrated weights predicting final_delay_minutes
@@ -48,7 +48,13 @@ class DelayPredictor:
         try:
             loaded = json.loads(self.model_path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict) and "weights" in loaded and "intercept" in loaded:
-                self.model = loaded
+                weights = loaded["weights"]
+                if not isinstance(weights, dict):
+                    return
+                values = [loaded["intercept"], loaded.get("residual_std", 8.5),
+                          loaded.get("recovery_bonus_per_100km", 2.0), *(weights.get(k) for k in FEATURE_NAMES)]
+                if all(isinstance(v, (float, int)) and math.isfinite(v) for v in values):
+                    self.model = loaded
         except (OSError, ValueError):
             # Keep default model if artifact is malformed
             pass
@@ -60,22 +66,14 @@ class DelayPredictor:
     def _build_features(self, status: TrainLiveStatus, remaining_km: float, now_ist: datetime) -> dict[str, float]:
         catalog = TRAIN_BY_NUMBER.get(status.train_number)
         congestion = catalog.congestion_index if catalog else 0.55
-        is_night_or_fog = 1.0 if (now_ist.hour >= 22 or now_ist.hour <= 7) and now_ist.month in {11, 12, 1, 2} else (
-            0.4 if (now_ist.hour >= 23 or now_ist.hour <= 5) else 0.0
-        )
-        is_peak_hour = 1.0 if (7 <= now_ist.hour <= 10 or 17 <= now_ist.hour <= 21) else 0.0
-        return {
-            "current_delay_min": float(max(0, status.current_delay_minutes)),
-            "remaining_100km": max(0.0, remaining_km / 100.0),
-            "congestion_index": congestion,
-            "is_night_or_fog": is_night_or_fog,
-            "is_peak_hour": is_peak_hour,
-            "priority_score": priority_score_for_type(status.train_type),
-        }
+        return build_features(status.current_delay_minutes, remaining_km, congestion,
+                              now_ist.hour, now_ist.month, status.train_type)
 
     def _score_features(self, features: dict[str, float], recovery_per_100km: float) -> float:
         intercept = float(self.model.get("intercept", 0.0))
         weights: dict[str, float] = self.model.get("weights", {})
+        if self.version.startswith("trained-ridge-"):
+            return ridge_minutes(features, intercept, weights)
         pred = intercept + sum(float(weights.get(name, 0.0)) * features.get(name, 0.0) for name in FEATURE_NAMES)
         # Apply schedule slack / recovery margin proportional to remaining distance when already delayed
         if features["current_delay_min"] > 5:
