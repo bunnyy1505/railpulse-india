@@ -12,7 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY scripts ./scripts
 
-RUN mkdir -p data models
+RUN mkdir -p data models && python scripts/train_delay_model.py --bootstrap --output bootstrap/delay_model.json
 
 EXPOSE 8000
 
