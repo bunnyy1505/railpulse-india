@@ -14,6 +14,7 @@ from app.data.trains_catalog import TRAIN_BY_NUMBER
 from app.models import AskHistoryTurn, AskResponse, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import ProviderError
 from app.services.rail_service import RailService
+from app.services.journey_planner import JourneyPlanner, parse_route
 
 
 MANUAL_FOLLOW_UPS_PATH = Path(__file__).resolve().parent.parent / "data" / "manual_follow_ups.json"
@@ -326,6 +327,7 @@ class NaturalLanguageQueryService:
     def __init__(self, rail_service: RailService, settings: Settings) -> None:
         self.rail_service = rail_service
         self.settings = settings
+        self.planner = JourneyPlanner(rail_service)
 
     async def answer(
         self,
@@ -337,6 +339,9 @@ class NaturalLanguageQueryService:
     ) -> AskResponse:
         cleaned = question.strip()
         lang = "hi" if language == "hi" else "en"
+        plan = parse_route(cleaned, journey_date)
+        if plan is not None:
+            return await self.planner.answer(cleaned, plan, lang)
         turns = (history or [])[-6:]
         intent = detect_intent(cleaned)
 
