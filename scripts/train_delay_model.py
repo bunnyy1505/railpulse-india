@@ -23,7 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.data.trains_catalog import TRAIN_BY_NUMBER
-from app.services.delay_features import FEATURE_NAMES, priority_score_for_type
+from app.services.delay_features import FEATURE_NAMES, build_features, ridge_minutes
 
 
 def solve_linear_system(matrix: list[list[float]], rhs: list[float]) -> list[float]:
@@ -104,7 +104,7 @@ def generate_bootstrap_dataset(samples: int = 1200, seed: int = 42) -> tuple[lis
     return X, y
 
 
-def load_dataset_from_db(db_path: Path) -> tuple[list[list[float]], list[float]]:
+def load_dataset_from_db(db_path: Path) -> tuple[list[list[float]], list[float], list[str]]:
     """Pair intermediate snapshots with the final observed delay for each (train, journey_date)."""
     if not db_path.is_file():
         raise FileNotFoundError(f"Telemetry DB not found at {db_path}")
@@ -116,45 +116,45 @@ def load_dataset_from_db(db_path: Path) -> tuple[list[list[float]], list[float]]
         SELECT train_number, train_type, journey_date, run_state, delay_minutes,
                distance_covered_km, total_distance_km, hour_of_day, month
         FROM status_snapshots
-        ORDER BY id ASC
+        WHERE lower(data_source) NOT LIKE 'demo%'
+        ORDER BY journey_date, id
         """
     ).fetchall()
     conn.close()
 
-    finals: dict[tuple[str, str], float] = {}
-    for r in rows:
-        key = (r["train_number"], r["journey_date"])
-        if r["run_state"] == "ARRIVED" or r["distance_covered_km"] >= 0.97 * max(1.0, r["total_distance_km"]):
-            finals[key] = float(r["delay_minutes"])
+    finals = {}
+    for row in rows:
+        if row["run_state"] == "ARRIVED":
+            key = row["train_number"], row["journey_date"]
+            finals[key] = max(0.0, float(row["delay_minutes"]))
 
-    X: list[list[float]] = []
-    y: list[float] = []
-    for r in rows:
-        key = (r["train_number"], r["journey_date"])
-        if key not in finals or r["run_state"] == "ARRIVED":
+    X, y, dates = [], [], []
+    for row in rows:
+        key = row["train_number"], row["journey_date"]
+        if key not in finals or row["run_state"] != "IN_TRANSIT":
             continue
-        catalog = TRAIN_BY_NUMBER.get(r["train_number"])
-        congestion = catalog.congestion_index if catalog else 0.55
-        rem_100km = max(0.0, (r["total_distance_km"] - r["distance_covered_km"]) / 100.0)
-        hr = int(r["hour_of_day"])
-        mo = int(r["month"])
-        is_night_fog = 1.0 if (hr >= 22 or hr <= 7) and mo in {11, 12, 1, 2} else (0.4 if (hr >= 23 or hr <= 5) else 0.0)
-        is_peak = 1.0 if (7 <= hr <= 10 or 17 <= hr <= 21) else 0.0
-        X.append([
-            float(r["delay_minutes"]),
-            rem_100km,
-            congestion,
-            is_night_fog,
-            is_peak,
-            priority_score_for_type(r["train_type"]),
-        ])
+        train = TRAIN_BY_NUMBER.get(row["train_number"])
+        features = build_features(
+            row["delay_minutes"], row["total_distance_km"] - row["distance_covered_km"],
+            train.congestion_index if train else 0.55, row["hour_of_day"], row["month"], row["train_type"],
+        )
+        X.append([features[k] for k in FEATURE_NAMES])
         y.append(finals[key])
+        dates.append(row["journey_date"])
+    return X, y, dates
 
-    return X, y
+
+def date_split(dates: list[str]) -> int:
+    """Hold out later service dates so a trip never appears in both sets."""
+    days = sorted(set(dates))
+    if len(days) < 2:
+        raise SystemExit("Need completed trips on at least two distinct service dates.")
+    cutoff = days[int(len(days) * 0.8)]
+    return dates.index(cutoff)
 
 
-def evaluate(X: list[list[float]], y: list[float], intercept: float, weights: list[float]) -> dict[str, float]:
-    preds = [max(0.0, intercept + sum(w * x for w, x in zip(weights, row))) for row in X]
+def evaluate(X: list[list[float]], y: list[float], intercept: float, weights: dict[str, float]) -> dict[str, float]:
+    preds = [ridge_minutes(dict(zip(FEATURE_NAMES, row)), intercept, weights) for row in X]
     n = len(y)
     mae = sum(abs(p - t) for p, t in zip(preds, y)) / n
     rmse = math.sqrt(sum((p - t) ** 2 for p, t in zip(preds, y)) / n)
@@ -162,7 +162,8 @@ def evaluate(X: list[list[float]], y: list[float], intercept: float, weights: li
     ss_tot = sum((t - mean_y) ** 2 for t in y)
     ss_res = sum((t - p) ** 2 for p, t in zip(preds, y))
     r2 = 1.0 - (ss_res / ss_tot) if ss_tot > 1e-9 else 0.0
-    return {"mae": round(mae, 3), "rmse": round(rmse, 3), "r2": round(r2, 4)}
+    return {"baseline_mae": round(sum(abs(round(row[0]) - t) for row, t in zip(X, y)) / n, 3),
+            "mae": round(mae, 3), "rmse": round(rmse, 3), "r2": round(r2, 4)}
 
 
 def main() -> None:
@@ -176,10 +177,12 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.bootstrap:
+        if args.samples < 2:
+            parser.error("--samples must be at least 2")
         X, y = generate_bootstrap_dataset(samples=args.samples)
         source_label = f"synthetic-bootstrap-n{len(y)}"
     else:
-        X, y = load_dataset_from_db(args.from_db)
+        X, y, dates = load_dataset_from_db(args.from_db)
         if len(X) < 30:
             raise SystemExit(
                 f"Need at least 30 paired en-route -> arrived snapshots in {args.from_db}, found {len(X)}. "
@@ -187,21 +190,24 @@ def main() -> None:
             )
         source_label = f"telemetry-db-n{len(y)}"
 
-    split = max(1, int(len(X) * 0.8))
+    split = int(len(X) * 0.8) if args.bootstrap else date_split(dates)
     X_train, y_train = X[:split], y[:split]
     X_val, y_val = X[split:], y[split:]
 
     intercept, weights = fit_ridge(X_train, y_train, l2_alpha=args.alpha)
-    metrics = evaluate(X_val, y_val, intercept, weights)
+    intercept = round(intercept, 5)
+    coefficients = {key: round(value, 5) for key, value in zip(FEATURE_NAMES, weights)}
+    metrics = evaluate(X_val, y_val, intercept, coefficients)
 
     artifact = {
-        "version": "trained-ridge-v1",
+        "version": "trained-ridge-v2-" + ("synthetic" if args.bootstrap else "telemetry"),
+        "train_samples": split,
+        "validation_samples": len(y_val),
         "trained_from": source_label,
         "alpha": args.alpha,
         "intercept": round(intercept, 5),
-        "weights": {name: round(w, 5) for name, w in zip(FEATURE_NAMES, weights)},
+        "weights": coefficients,
         "residual_std": round(max(3.5, metrics["rmse"]), 3),
-        "recovery_bonus_per_100km": 2.2,
         "metrics": metrics,
     }
 
