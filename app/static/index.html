@@ -6,15 +6,11 @@
   <title>RailPulse India — Live Indian Train Status &amp; AI Delay Forecast</title>
   <meta name="description" content="Check live running status of Indian Railways trains with a clean 3D route tracker, real-time station ETAs, platforms, and AI arrival delay forecasts." />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="preload" href="/static/jakarta.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/express.js" defer></script>
 </head>
 <body>
-  <div class="ambient-scene" aria-hidden="true">
-    <div class="ambient-orb orb-a"></div>
-    <div class="ambient-orb orb-b"></div>
-    <div class="horizon-grid"></div>
-  </div>
-
   <!-- Header -->
   <header class="topbar">
     <div class="container topbar-inner">
@@ -37,22 +33,24 @@
             <path d="M6.2 24.6h15.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-opacity="0.68"/>
           </svg>
         </span>
-        <div>
-          <div class="brand-name">RailPulse <span class="brand-accent">India</span></div>
-          <div class="brand-sub">Live Express Tracker</div>
-        </div>
+        <div class="brand-name">Rail<span class="brand-accent">Pulse</span></div>
       </a>
 
       <div class="topbar-actions">
         <div class="station-clock" title="Indian Standard Time">
-          <span class="clock-dot"></span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
           <span id="server-clock">IST --:--:--</span>
         </div>
+        <button data-model class="icon-label" type="button" aria-label="View 3D train" aria-haspopup="dialog">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/>
+          </svg>3D
+        </button>
         <a class="pill-btn icon-label" href="/docs" target="_blank" rel="noopener">
           <svg class="ui-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
           </svg>
-          <span>API</span>
+          <span>API Docs</span>
         </a>
         <button id="theme-toggle" class="icon-btn-3d" type="button" title="Switch Day / Night theme" aria-label="Toggle theme">
           <span id="theme-icon" class="theme-icon-wrap" aria-hidden="true"></span>
@@ -62,114 +60,56 @@
   </header>
 
   <main class="container main-content">
-    <!-- Hero + 3D Train Showcase + Search Cockpit -->
     <section class="hero">
-      <div class="hero-top">
-        <div id="feed-pill" class="feed-pill">
-          <span class="dot"></span>
-          <span id="feed-pill-text">Connecting to RailPulse feed…</span>
-        </div>
-        <h1>Where is your train <span class="text-gradient">right now?</span></h1>
-        <p class="hero-desc">
-          Clean live running status, platform boards, and AI arrival forecasts — built for Indian Railways.
-        </p>
-      </div>
-
-      <!-- Subtle 3D Animated Hero Track Stage (shown when no train is active or as compact rail crest) -->
-      <div id="hero-stage" class="hero-stage" aria-hidden="true">
-        <div class="scene-3d">
-          <div class="sky-horizon"></div>
-          <div class="hills-back"></div>
-          <div class="ohe-wire"></div>
-          <div class="ohe-poles"></div>
-          <div class="track-plane">
-            <div class="sleepers"></div>
-            <div class="rail rail-left"></div>
-            <div class="rail rail-right"></div>
+      <div class="panorama">
+        <dialog open id="hero-stage" aria-label="Mountain express model">
+          <div class="sky" aria-hidden="true"></div>
+          <canvas tabindex="0" role="img" aria-label="Train on a mountain bridge. Drag or use arrow keys to rotate, plus and minus to zoom, Home to reset."></canvas>
+          <div class="view-tools" role="group" aria-label="3D camera">
+            <span class="drag-tip"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8 3 12l4 4m10-8 4 4-4 4M3 12h18"/></svg> Drag to rotate</span>
+            <button type="button" data-farther title="Zoom out" aria-label="Zoom out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+            <button type="button" data-closer title="Zoom in" aria-label="Zoom in"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+            <button type="button" data-reset title="Reset camera" aria-label="Reset camera"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg></button>
+            <button type="button" data-expand title="Expand 3D view" aria-label="Expand 3D view" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
           </div>
-          <div class="hero-train-wrap">
-            <svg class="express-svg" viewBox="0 0 260 56" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#ffffff"/>
-                  <stop offset="68%" stop-color="#e2e8f0"/>
-                  <stop offset="100%" stop-color="#cbd5e1"/>
-                </linearGradient>
-                <linearGradient id="noseGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stop-color="#f97316"/>
-                  <stop offset="100%" stop-color="#c2410c"/>
-                </linearGradient>
-                <linearGradient id="beamGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stop-color="#fef08a" stop-opacity="0.72"/>
-                  <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
-                </linearGradient>
-              </defs>
-              <!-- Headlight cone -->
-              <polygon points="228,31 260,18 260,44" fill="url(#beamGrad)"/>
-              <!-- Under shadow -->
-              <ellipse cx="118" cy="48" rx="108" ry="5" fill="#0f172a" fill-opacity="0.22"/>
-              <!-- Rear coach -->
-              <rect x="6" y="12" width="70" height="31" rx="7" fill="url(#bodyGrad)" stroke="#94a3b8" stroke-width="1"/>
-              <rect x="6" y="29" width="70" height="5" fill="#0d9488"/>
-              <rect x="14" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="30" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="46" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="62" y="18" width="8" height="7" rx="2" fill="#0f172a"/>
-              <!-- Coupler -->
-              <rect x="76" y="23" width="6" height="16" rx="1" fill="#334155"/>
-              <!-- Middle coach -->
-              <rect x="82" y="12" width="70" height="31" rx="7" fill="url(#bodyGrad)" stroke="#94a3b8" stroke-width="1"/>
-              <rect x="82" y="29" width="70" height="5" fill="#ea580c"/>
-              <rect x="90" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="106" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="122" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="138" y="18" width="8" height="7" rx="2" fill="#0f172a"/>
-              <!-- Coupler -->
-              <rect x="152" y="23" width="6" height="16" rx="1" fill="#334155"/>
-              <!-- Streamlined Locomotive -->
-              <path d="M158 12h44c12 0 26 11 28 22 1 5-3 9-8 9h-64V12z" fill="url(#bodyGrad)" stroke="#94a3b8" stroke-width="1"/>
-              <path d="M158 29h71c0 3-3 5-7 5h-64v-5z" fill="url(#noseGrad)"/>
-              <path d="M198 15c8 1 18 7 22 12h-17c-3 0-5-2-5-5v-7z" fill="#0f172a"/>
-              <rect x="166" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <rect x="182" y="18" width="12" height="7" rx="2" fill="#0f172a"/>
-              <circle cx="226" cy="31" r="2.6" fill="#fef08a"/>
-              <!-- Wheels -->
-              <circle cx="20" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="62" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="96" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="138" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="172" cy="44" r="3.4" fill="#1e293b"/>
-              <circle cx="212" cy="44" r="3.4" fill="#1e293b"/>
-            </svg>
+        </dialog>
+        <div class="hero-top">
+          <div id="feed-pill" class="feed-pill">
+            <span class="dot"></span>
+            <span id="feed-pill-text">Connecting…</span>
           </div>
-          <div class="signal-post">
-            <span class="signal-light"></span>
-          </div>
+          <h1>Track your train <br>in <span>real time.</span></h1>
+          <p class="hero-desc">Check running status, find trains and get arrival forecasts across Indian Railways.</p>
         </div>
       </div>
 
-      <!-- Tactile 3D Search Cockpit -->
       <div class="cockpit-card">
-        <div class="mode-switch" role="tablist">
-          <button id="tab-track" class="tab-btn icon-label active" type="button" role="tab" aria-selected="true">
-            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"/><path d="M12 12 16.5 7.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
-            </svg>
-            <span>Track Train</span>
-          </button>
-          <button id="tab-between" class="tab-btn icon-label" type="button" role="tab" aria-selected="false">
-            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H12a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3h-2.5"/>
-            </svg>
-            <span>From → To</span>
-          </button>
-          <button id="tab-ask" class="tab-btn icon-label" type="button" role="tab" aria-selected="false">
-            <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m12 3 1.8 4.8L18.6 9.6l-4.8 1.8L12 16.2l-1.8-4.8L5.4 9.6l4.8-1.8L12 3Z"/>
-              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>
-            </svg>
-            <span>Ask AI</span>
-          </button>
+        <div class="search-head">
+          <div class="mode-switch" role="tablist" aria-label="Search options">
+            <button id="tab-track" aria-controls="search-form" class="tab-btn icon-label active" type="button" role="tab" aria-selected="true">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/><path d="M12 12 16.5 7.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
+              </svg>
+              <span>Track train</span>
+            </button>
+            <button id="tab-between" tabindex="-1" aria-controls="between-form" class="tab-btn icon-label" type="button" role="tab" aria-selected="false">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H12a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3h-2.5"/>
+              </svg>
+              <span>Between stations</span>
+            </button>
+            <button id="tab-ask" tabindex="-1" aria-controls="ask-form" class="tab-btn icon-label" type="button" role="tab" aria-selected="false">
+              <svg class="ui-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m12 3 1.8 4.8L18.6 9.6l-4.8 1.8L12 16.2l-1.8-4.8L5.4 9.6l4.8-1.8L12 3Z"/>
+                <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>
+              </svg>
+              <span>Ask AI</span>
+            </button>
+          </div>
+          <div class="lang-switch" role="group" aria-label="Assistant language">
+            <button id="lang-en-btn" class="lang-btn active" type="button">EN</button>
+            <button id="lang-hi-btn" class="lang-btn" type="button">हिन्दी</button>
+          </div>
         </div>
 
         <form id="search-form" class="search-form" autocomplete="off">
@@ -179,15 +119,18 @@
               <path d="m20 20-3.5-3.5" stroke-linecap="round"/>
             </svg>
             <input
-              id="train-input"
+              id="train-input" required
               type="text"
-              placeholder="Train number or name — e.g. 12952, Rajdhani, Vande Bharat…"
+              placeholder="Train number or name"
               aria-label="Search train number or name"
             />
             <div id="autocomplete-list" class="autocomplete hidden" role="listbox"></div>
           </div>
-          <input id="date-input" class="date-well" type="date" aria-label="Journey start date (optional)" title="Optional journey start date" />
-          <button class="btn-3d" type="submit">Check Live</button>
+          <label class="date-select">
+            <span>Journey date</span>
+            <input id="date-input" class="date-well" type="date" aria-label="Journey start date (optional)" title="Optional journey start date" />
+          </label>
+          <button class="btn-3d" type="submit">Track train <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
         </form>
 
         <form id="between-form" class="between-form hidden" autocomplete="off">
@@ -223,7 +166,9 @@
             <div id="to-autocomplete" class="autocomplete hidden" role="listbox"></div>
           </div>
 
-          <input id="between-date-input" class="date-well" type="date" aria-label="Journey date" title="Filter trains running on this date" />
+          <label class="date-select"><span>Journey date</span>
+            <input id="between-date-input" class="date-well" type="date" aria-label="Journey date" title="Filter trains running on this date" />
+          </label>
           <button class="btn-3d" type="submit">Find Trains</button>
         </form>
 
@@ -258,15 +203,18 @@
           <button id="voice-stop-btn" class="mini-btn-3d" type="button">Stop</button>
         </div>
 
-        <div class="quick-row">
-          <span class="quick-label">Quick Routes</span>
-          <div id="popular-chips" class="chip-list"></div>
-          <div class="lang-switch" role="group" aria-label="Assistant language">
-            <button id="lang-en-btn" class="lang-btn active" type="button">EN</button>
-            <button id="lang-hi-btn" class="lang-btn" type="button">हिन्दी</button>
-          </div>
+      </div>
+    </section>
+
+    <section class="quick-row" aria-labelledby="popular-heading" hidden>
+      <div class="quick-heading">
+        <h2 id="popular-heading">Popular trains</h2>
+        <div class="quick-controls">
+          <button type="button" data-prev title="Previous trains" aria-label="Previous trains"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+          <button type="button" data-next title="More trains" aria-label="More trains"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
         </div>
       </div>
+      <div id="popular-chips" class="chip-list"></div>
     </section>
 
     <!-- Between-Stations Results Card -->
