@@ -148,6 +148,10 @@ _CITY_PRIMARY_HUB: dict[str, str] = {
 }
 
 
+def primary_hub(city: str) -> str | None:
+    return _CITY_PRIMARY_HUB.get(city.strip().lower())
+
+
 def resolve_station_code(raw: str) -> str:
     """Resolve user input (code or city/name) to an uppercase station code."""
     cleaned = raw.strip()
