@@ -4,16 +4,29 @@ Track an Indian Railways train, compare direct services and estimate arrival del
 
 [Open the demo](https://railpulse-india.onrender.com) · [API docs](https://railpulse-india.onrender.com/docs) · [Check the active feed and model](https://railpulse-india.onrender.com/api/health)
 
-![RailPulse showing a simulated journey from New Delhi to Mumbai Central](docs/dashboard.jpg)
+![RailPulse with a 3D train crossing a mountain bridge](docs/express.jpg)
+
+## Explore the 3D train
+
+Drag the model to change the camera angle, use + and − to zoom, or expand the scene for a closer look. The theme switch changes the lighting. After tracking a train, select **3D** in the header to reopen the model.
+
+With the canvas focused, use the arrow keys to rotate, + and − to zoom, Home to reset and Escape to leave the expanded view. Browsers without WebGL show a still image. The scene is an illustration. The route map in the dashboard shows the selected train’s reported or simulated location.
 
 ## Try it
 
 - **Track Train** — enter `12952` to see the route, next halt, coach positions when available, and projected delay. Share a result with `/?train=12952`.
-- **From → To** — search by station or city, then filter scheduled trains by date.
+- **Between stations** — search by station or city, then filter scheduled trains by date.
 - **Ask AI** — type or speak “Trains from Delhi to Mumbai tomorrow” or “NDLS से MMCT तक कल”. Select a train to open its status for that service date. Ask “Where is 12952?” for a single train.
 - **Tickets** — open an external booking page. Seat availability depends on the provider plan.
 
+<details>
+<summary>See the journey planner and tracking dashboard</summary>
+
 ![A demo journey search showing departure, overnight arrival and a clickable train](docs/planner.jpg)
+
+![RailPulse showing a simulated journey from New Delhi to Mumbai Central](docs/dashboard.jpg)
+
+</details>
 
 ## Run locally
 
