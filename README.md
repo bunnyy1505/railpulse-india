@@ -6,11 +6,21 @@ Track an Indian Railways train, compare direct services and estimate arrival del
 
 ![RailPulse with a 3D train crossing a mountain bridge](docs/express.jpg)
 
-## Explore the 3D train
+## Ride along or watch from the bridge
 
-Drag the model to change the camera angle, use + and − to zoom, or expand the scene for a closer look. The theme switch changes the lighting. After tracking a train, select **3D** in the header to reopen the model.
+The WebGL train moves through a Himalayan sunrise. Select the **camera** icon to stand beside the track and watch the coaches pass. Select it again to follow the cab. Switch to night mode for moonlight, working headlights and illuminated windows.
 
-With the canvas focused, use the arrow keys to rotate, + and − to zoom, Home to reset and Escape to leave the expanded view. Browsers without WebGL show a still image. The scene is an illustration. The route map in the dashboard shows the selected train’s reported or simulated location.
+| Control | Action |
+| --- | --- |
+| Play or pause, or Space with the scene focused | Start or stop the train |
+| Drag or arrow keys | Rotate the camera |
+| + and − | Zoom in or out |
+| Home | Reset the camera and restart the journey |
+| Expand and Escape | Enter and leave the full-screen view |
+
+After tracking a train, select **3D** in the header to reopen the scene. It pauses when offscreen and starts paused if your device requests reduced motion. A still image loads if WebGL is unavailable.
+
+The train, wheels, rails and bridge use procedural 3D geometry. The scenery uses generated mountain and deodar textures. The scene is illustrative. Check the dashboard for the selected train’s reported or simulated position.
 
 ## Try it
 
