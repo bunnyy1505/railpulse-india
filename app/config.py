@@ -38,6 +38,15 @@ def _load_dotenv_fallback(env_path: Path) -> None:
 _load_dotenv_fallback(BASE_DIR / ".env")
 
 
+def _delay_model_path() -> Path:
+    override = os.getenv("DELAY_MODEL_PATH")
+    if override and Path(override) != Path("models/delay_model.json"):
+        return Path(override)
+    local = BASE_DIR / "models" / "delay_model.json"
+    bundled = BASE_DIR / "bootstrap" / "delay_model.json"
+    return local if local.is_file() or not bundled.is_file() else bundled
+
+
 def get_ist_timezone() -> tzinfo:
     """Return Asia/Kolkata tzinfo with fixed-offset fallback (useful on Windows without tzdata)."""
     try:
@@ -133,7 +142,7 @@ class Settings:
 
     # Delay prediction model artifact (JSON produced by scripts/train_delay_model.py)
     delay_model_path: Path = field(
-        default_factory=lambda: Path(os.getenv("DELAY_MODEL_PATH", str(BASE_DIR / "models" / "delay_model.json")))
+        default_factory=_delay_model_path
     )
 
     # Optional LLM enhancement for natural-language queries (/api/ask)
