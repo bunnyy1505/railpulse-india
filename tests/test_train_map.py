@@ -3,7 +3,7 @@
 import unittest
 
 from app.data.station_coords import STATION_COORDS, get_station_coords, read_coords
-from app.models import StationStop, TrainLiveStatus, TrainRunState
+from app.models import RoutePoint, StationStop, TrainLiveStatus, TrainRunState
 from app.providers.railradar import RailRadarProvider
 from app.providers.railway_engine import RailwayEngineProvider
 from app.providers.rapidapi import RapidApiIRCTCProvider
@@ -49,6 +49,20 @@ class TestTrainMap(unittest.TestCase):
         prepare_map(partial)
         self.assertIsNone(partial.map_position)
         self.assertEqual(len(partial.map_path), 1)
+
+    def test_passing_station_spike_does_not_divert_estimate(self):
+        before = RoutePoint(latitude=23.1, longitude=75.1, distance_km=100)
+        after = RoutePoint(latitude=23.2, longitude=75.2, distance_km=120)
+        spike = RoutePoint(latitude=28.6, longitude=77.2, distance_km=110)
+        status = trip(map_path=[before, spike, after], distance_covered_km=110)
+        self.assertEqual(status.map_path, [before, after])
+        self.assertAlmostEqual(status.map_position.latitude, 23.15)
+        self.assertAlmostEqual(status.map_position.longitude, 75.15)
+        # Keep a bend within the stated route mileage, even on a winding line.
+        bend = RoutePoint(latitude=23.19, longitude=75.11, distance_km=110)
+        self.assertEqual(len(trip(map_path=[before, bend, after]).map_path), 3)
+        after.distance_km = None
+        self.assertEqual(trip(map_path=[before, spike, after]).map_path, [before, after])
 
     def test_terminal_states_override_coordinates(self):
         location = provider_position({"lat": 20, "longitude": 76})
