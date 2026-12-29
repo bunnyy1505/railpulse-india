@@ -15,11 +15,12 @@ from typing import Any
 import httpx
 
 from app.config import IST
-from app.data.station_coords import get_station_coords
+from app.data.station_coords import get_station_coords, read_coords
 from app.data.trains_catalog import TRAIN_BY_NUMBER, search_catalog
 from app.models import (
     BetweenStationsResponse,
     BetweenTrainItem,
+    RoutePoint,
     StationOption,
     StationStatus,
     StationStop,
@@ -29,6 +30,7 @@ from app.models import (
 )
 from app.providers.base import LiveRailProvider, ProviderError, TrainNotFoundError, classify_delay
 from app.services.cache import TTLCache
+from app.services.train_map import provider_position
 
 
 def _to_float(raw: Any, default: float = 0.0) -> float:
@@ -358,6 +360,7 @@ class RailRadarProvider(LiveRailProvider):
         # Keep the timeline crisp: show scheduled halts (isHalt=True) plus origin & destination
         # (Live RailRadar responses include 150-250 non-halt passing cabins!).
         filtered_raw: list[dict[str, Any]] = []
+        map_path: list[RoutePoint] = []
         if isinstance(raw_stops, list) and raw_stops:
             has_halt_flags = any(isinstance(s, dict) and "isHalt" in s for s in raw_stops)
             if has_halt_flags:
@@ -365,6 +368,13 @@ class RailRadarProvider(LiveRailProvider):
                 for idx, st in enumerate(raw_stops):
                     if not isinstance(st, dict):
                         continue
+                    # Preserve passing points for the map without crowding the timeline.
+                    code = str(st.get("stationCode") or st.get("code") or "").strip()
+                    lat, lng = read_coords(st) or get_station_coords(code)
+                    if lat is not None and lng is not None:
+                        km = _to_float(st.get("distance", st.get("distanceKm")), -1)
+                        map_path.append(RoutePoint(latitude=lat, longitude=lng,
+                                                   distance_km=km if km >= 0 else None))
                     if idx == 0 or idx == last_idx or st.get("isHalt"):
                         filtered_raw.append(st)
             else:
@@ -406,10 +416,7 @@ class RailRadarProvider(LiveRailProvider):
                     ),
                 )
 
-                lat = _to_float(st.get("lat") or st.get("latitude"), 0.0) or None
-                lng = _to_float(st.get("lng") or st.get("lon") or st.get("longitude"), 0.0) or None
-                if lat is None or lng is None:
-                    lat, lng = get_station_coords(code)
+                lat, lng = read_coords(st) or get_station_coords(code)
 
                 stops.append(
                     StationStop(
@@ -501,6 +508,9 @@ class RailRadarProvider(LiveRailProvider):
         status_message = " ".join(parts) or "Live running status fetched from RailRadar."
 
         tracking_mode = str(data.get("trackingMode") or meta.get("source") or "live").strip()
+        position = provider_position(loc)
+        if position and (data.get("isLive") is False or "estimat" in tracking_mode.lower()):
+            position.kind = "estimate"
         updated_dt = _parse_iso_dt(data.get("lastUpdatedAt")) or datetime.now(IST)
 
         return TrainLiveStatus(
@@ -523,6 +533,8 @@ class RailRadarProvider(LiveRailProvider):
             next_station_eta=next_stop.expected_arrival if next_stop else None,
             next_station_platform=next_stop.platform if next_stop else None,
             status_message=status_message,
+            map_position=position,
+            map_path=map_path,
             distance_covered_km=covered_dist,
             total_distance_km=total_dist,
             progress_pct=progress_pct,
