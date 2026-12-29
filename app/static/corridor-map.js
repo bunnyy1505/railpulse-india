@@ -1,16 +1,12 @@
 /* Interactive route and latest position for the selected train and service date. */
 (() => {
-  const LIGHT_TILES = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
-  const DARK_TILES = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
-  const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+  const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+  const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>';
 
   let map = null;
-  let tileLayer = null;
   let routeGroup = null;
   let lastTrainLatLng = null;
   let lastBounds = null;
-  let currentTheme = "";
-  let themeObserver = null;
   let journey = "";
   const byId = id => document.getElementById(id);
   const coords = point => [point.latitude, point.longitude];
@@ -36,7 +32,6 @@
 
   function ensureMap(host) {
     if (typeof window.L === "undefined") return false;
-    const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
 
     if (!map) {
       host.replaceChildren();
@@ -44,11 +39,12 @@
         zoomControl: true,
         scrollWheelZoom: false, // Prevents accidental page-scroll hijack; users click +/- or Ctrl+scroll
         attributionControl: true,
-      }).setView([22.5, 79.0], 5);
+      });
 
-      tileLayer = window.L.tileLayer(theme === "dark" ? DARK_TILES : LIGHT_TILES, {
+      const tileLayer = window.L.tileLayer(TILES, {
         attribution: TILE_ATTR,
-        subdomains: "abcd",
+        referrerPolicy: "strict-origin-when-cross-origin",
+        updateWhenIdle: true,
         maxZoom: 18,
       }).addTo(map);
       tileLayer.on("tileerror", () => {
@@ -57,26 +53,11 @@
         }
       });
       tileLayer.on("tileload", () => { byId("map-message").textContent = ""; });
-      currentTheme = theme;
 
       routeGroup = window.L.layerGroup().addTo(map);
       map.on("resize", () => {
         if (lastTrainLatLng && !map.getBounds().contains(lastTrainLatLng)) fitRoute(false);
       });
-
-      if (!themeObserver) {
-        themeObserver = new MutationObserver(() => {
-          const next = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-          if (next !== currentTheme && tileLayer) {
-            currentTheme = next;
-            tileLayer.setUrl(next === "dark" ? DARK_TILES : LIGHT_TILES);
-          }
-        });
-        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-      }
-    } else if (theme !== currentTheme && tileLayer) {
-      currentTheme = theme;
-      tileLayer.setUrl(theme === "dark" ? DARK_TILES : LIGHT_TILES);
     }
 
     return true;
@@ -180,7 +161,7 @@
     // Animated dashed upcoming corridor
     if (upcoming.length >= 2) {
       window.L.polyline(upcoming, {
-        color: currentTheme === "dark" ? "#94a3b8" : "#475569",
+        color: "#475569",
         weight: 4,
         opacity: 0.72,
         dashArray: "8 10",
