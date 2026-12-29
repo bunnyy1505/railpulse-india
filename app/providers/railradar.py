@@ -333,7 +333,12 @@ class RailRadarProvider(LiveRailProvider):
         cur_name = str(loc.get("stationName") or loc.get("name") or prev_halt.get("stationName") or cur_code or "").strip() or None
         loc_status = str(loc.get("status") or "").lower()
         top_status = str(data.get("status") or "").lower()
-        speed_kmph = round(max(0.0, _to_float(loc.get("speedKmh") or loc.get("speedKmph") or train_info.get("avgSpeed"), 0.0)), 1)
+        raw_speed = loc.get("speedKmh")
+        if raw_speed is None:
+            raw_speed = loc.get("speedKmph")
+        measured = _to_float(raw_speed, -1.0)
+        reported_speed = round(measured, 1) if 0 <= measured <= 600 else None
+        speed_kmph = reported_speed if reported_speed is not None else round(max(0.0, _to_float(train_info.get("avgSpeed"), 0.0)), 1)
 
         exceptions = data.get("exceptions") if isinstance(data.get("exceptions"), list) else []
         exc_blob = " ".join(str(e).lower() for e in exceptions)
@@ -526,6 +531,7 @@ class RailRadarProvider(LiveRailProvider):
             delay_severity=classify_delay(delay_min),
             current_delay_minutes=delay_min,
             average_speed_kmph=speed_kmph,
+            reported_speed_kmph=reported_speed,
             current_station_code=cur_code,
             current_station_name=cur_name,
             next_station_code=next_stop.station_code if next_stop else None,
