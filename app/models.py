@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -72,6 +72,16 @@ class DelayPrediction(BaseModel):
     trajectory: list[StationForecastPoint] = Field(default_factory=list)
 
 
+class RoutePoint(BaseModel):
+    latitude: float
+    longitude: float
+    distance_km: float | None = None
+
+
+class MapPosition(RoutePoint):
+    kind: Literal["provider", "station", "estimate", "origin", "destination"]
+
+
 class TrainLiveStatus(BaseModel):
     train_number: str
     train_name: str
@@ -104,6 +114,8 @@ class TrainLiveStatus(BaseModel):
     tracking_mode: str = "on_demand"
     warning: str | None = None
     stops: list[StationStop] = Field(default_factory=list)
+    map_position: MapPosition | None = None
+    map_path: list[RoutePoint] = Field(default_factory=list)
     prediction: DelayPrediction | None = None
 
 
