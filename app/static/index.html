@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="preload" href="/static/jakarta.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/flight.css" />
   <link rel="preload" href="/static/valley.webp" as="image" />
   <script src="/static/express.js" defer></script>
 </head>
@@ -328,11 +329,11 @@
           <div class="ticket-controls">
             <div id="delay-pill" class="led-status on-time">ON TIME</div>
             <div class="mini-actions">
-              <button id="track-map-btn" class="mini-btn-3d icon-label map-action" type="button" aria-controls="map-card">
+              <button id="track-map-btn" class="mini-btn-3d icon-label map-action" type="button" aria-haspopup="dialog">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
                 </svg>
-                Track on map
+                3D satellite
               </button>
               <button id="tickets-btn" class="mini-btn-3d icon-label ticket-cta-btn" type="button" title="Check seat availability & book on IRCTC">
                 <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -465,6 +466,7 @@
           </div>
           <div class="map-controls">
             <span id="map-route-pill" class="plate-type">--</span>
+            <button id="map-flight" class="mini-btn-3d map-action" type="button" aria-haspopup="dialog">3D satellite</button>
             <button id="map-focus-btn" class="mini-btn-3d icon-label" type="button" title="Center on the latest available position">
               <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/>
@@ -706,6 +708,77 @@
     </div>
   </div>
 
+  <dialog id="flight" aria-labelledby="flight-title">
+    <div class="flight-viewport" id="flight-viewport">
+      <div id="flight-plane" aria-hidden="true"></div>
+      <canvas id="flight-canvas" aria-hidden="true"></canvas>
+      <div class="flight-shade"></div>
+      <span id="flight-tag" hidden></span>
+      <div id="flight-speed"></div>
+    </div>
+    <div class="flight-top">
+      <button id="flight-close" type="button" aria-label="Close satellite view" title="Back to dashboard" autofocus>
+        <svg viewBox="0 0 24 24"><path d="M19 12H4m7 7-7-7 7-7"/></svg>
+      </button>
+      <div class="flight-title">
+        <div class="flight-kicker"><i></i> RailPulse <span> / </span> Satellite</div>
+        <div id="flight-title"></div>
+      </div>
+      <button id="flight-street" type="button" title="Street map and full route" aria-label="Street map and full route">
+        <svg viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>
+        <span>Street map</span>
+      </button>
+    </div>
+    <button id="flight-compass" type="button" aria-label="Reset camera angle" title="Reset camera angle">
+      <svg viewBox="0 0 40 40"><path d="M20 7 27 25 20 22 13 25Z" fill="#ff692b"/><path d="M20 33 13 25 20 22 27 25Z" fill="#fff"/></svg>
+      <span>N</span>
+    </button>
+    <div class="flight-tools">
+      <button id="flight-pitch" type="button" aria-label="Switch perspective" title="Switch perspective">3D</button>
+      <button id="flight-rotate" type="button" aria-label="Rotate camera" title="Rotate camera">
+        <svg viewBox="0 0 24 24"><path d="M5 8a8 8 0 1 1-1 6M5 3v5h5"/><circle cx="12" cy="12" r="2"/></svg>
+      </button>
+      <div class="flight-zoom">
+        <button id="flight-in" type="button" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+        <output id="flight-level" aria-label="Zoom level"></output>
+        <button id="flight-out" type="button" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      </div>
+    </div>
+    <div id="flight-notice" role="status"></div>
+    <div class="flight-bottom">
+      <div class="flight-panel">
+        <div class="flight-line">
+          <span id="flight-source"></span>
+          <span id="flight-updated"></span>
+          <button type="button" id="flight-refresh" aria-label="Refresh train status" title="Refresh train status">
+            <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5m-5 4a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></svg>
+          </button>
+        </div>
+        <div class="flight-stops">
+          <div><small id="flight-from-label">Last report</small><b id="flight-from"></b></div>
+          <div class="flight-distance"><span id="flight-gap"></span><div></div></div>
+          <div><small id="flight-to-label">Next halt</small><b id="flight-to"></b></div>
+        </div>
+        <div class="flight-line flight-stats">
+          <strong id="flight-delay"></strong>
+          <span id="flight-eta"></span>
+          <span id="flight-percent"></span>
+        </div>
+        <div class="flight-progress"><div></div></div>
+        <div class="flight-line flight-actions">
+          <button id="flight-motion" type="button" aria-pressed="false">Motion</button>
+          <button id="flight-auto" type="button" aria-pressed="false">Auto 2 min</button>
+          <a id="flight-google" target="_blank" rel="noopener noreferrer" title="Open the last map pin in Google Maps">Google Maps ↗</a>
+        </div>
+      </div>
+      <div class="flight-credit"><a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by <a href="https://eox.at" target="_blank" rel="noopener">EOX IT Services GmbH</a> · Contains modified Copernicus Sentinel data 2024 · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
+    </div>
+  </dialog>
+
+  <script src="/static/flight-path.js" defer></script>
+  <script src="/static/flight-camera.js" defer></script>
+  <script src="/static/flight-train.js" defer></script>
+  <script src="/static/flight.js" defer></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="/static/corridor-map.js" defer></script>
   <script src="/static/voice.js" defer></script>
