@@ -8,6 +8,10 @@
     currentTo: "",
     currentDate: null,
     autoRefreshTimer: null,
+    statusVersion: 0,
+    statusBusy: false,
+    asking: false,
+    finished: false,
     searchDebounce: null,
     chatHistory: [],
   };
@@ -231,47 +235,69 @@
     window.history.replaceState({}, "", url.toString());
   }
 
-  async function fetchTrainStatus(trainNumber, dateStr = null, refresh = false) {
+  function showTrainMap() {
+    const card = $("map-card");
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+    window.RailPulseMap?.focusTrain();
+  }
+
+  async function fetchTrainStatus(trainNumber, dateStr = null, refresh = false, target = "") {
     const cleaned = String(trainNumber || "").trim();
     if (!/^\d{5}$/.test(cleaned)) {
       showError("Please enter a valid 5-digit Indian Railways train number (for example: 12952).");
       return;
     }
 
-    hideError();
-    $("autocomplete-list").classList.add("hidden");
-    $("loading-state").classList.remove("hidden");
-
+    if (refresh && (state.statusBusy || state.asking)) return;
+    const version = ++state.statusVersion;
+    state.statusBusy = true;
+    if (refresh) {
+      $("map-warning").textContent = "Checking for updates…";
+    } else {
+      hideError();
+      $("autocomplete-list").classList.add("hidden");
+      $("loading-state").classList.remove("hidden");
+    }
     const params = new URLSearchParams();
     if (dateStr) params.set("date", dateStr);
     if (refresh) params.set("refresh", "true");
-    const qs = params.toString() ? `?${params.toString()}` : "";
+    const qs = params.toString() ? "?" + params : "";
 
     try {
-      const res = await fetch(`/api/trains/${encodeURIComponent(cleaned)}/status${qs}`);
+      const res = await fetch("/api/trains/" + cleaned + "/status" + qs);
       const payload = await res.json();
+      if (version !== state.statusVersion) return;
       if (!res.ok) {
-        $("loading-state").classList.add("hidden");
-        showError(payload.detail || "Unable to fetch live train status right now.");
+        if (refresh) $("map-warning").textContent = "Refresh failed. Showing the previous status.";
+        else showError(payload.detail || "Unable to fetch live train status right now.");
         return;
       }
       state.currentTrain = cleaned;
       state.currentDate = dateStr;
-      updateUrlParams(cleaned, dateStr);
+      if (!refresh) updateUrlParams(cleaned, dateStr);
       renderDashboard(payload);
-      loadHealth();
+      if (!refresh) loadHealth();
       scheduleAutoRefresh();
+      if (target === "map") showTrainMap();
+      if (target === "dashboard") $("dashboard").scrollIntoView({ block: "start" });
     } catch {
-      showError("Network error while reaching the RailPulse backend.");
+      if (version !== state.statusVersion) return;
+      if (refresh) $("map-warning").textContent = "Refresh failed. Showing the previous status.";
+      else showError("Network error while reaching the RailPulse backend.");
     } finally {
-      $("loading-state").classList.add("hidden");
+      if (version === state.statusVersion) {
+        state.statusBusy = false;
+        if (!state.asking) $("loading-state").classList.add("hidden");
+      }
     }
   }
 
   async function submitAskQuestion(question, opts = {}) {
     const cleaned = (question || "").trim();
-    if (cleaned.length < 2) return;
-
+    if (cleaned.length < 2 || state.asking) return;
+    const version = state.statusVersion;
+    state.asking = true;
     hideError();
     $("loading-state").classList.remove("hidden");
     try {
@@ -304,7 +330,9 @@
       renderFollowUps(data.follow_ups || []);
       $("ask-input").value = "";
 
-      if (data.live_status) {
+      if (data.live_status && version === state.statusVersion) {
+        state.statusVersion++;
+        state.statusBusy = false;
         state.currentTrain = data.live_status.train_number;
         state.currentDate = null;
         updateUrlParams(data.live_status.train_number, null);
@@ -319,7 +347,8 @@
     } catch {
       showError("Network error while asking the assistant.");
     } finally {
-      $("loading-state").classList.add("hidden");
+      state.asking = false;
+      if (!state.statusBusy) $("loading-state").classList.add("hidden");
     }
   }
 
@@ -452,6 +481,11 @@
     state.currentFrom = data.source_code || "";
     state.currentTo = data.destination_code || "";
     state.currentDate = data.journey_date || state.currentDate;
+    state.finished = ["ARRIVED", "CANCELLED"].includes(data.run_state);
+    for (const id of ["auto-refresh", "map-follow"]) {
+      $(id).disabled = state.finished;
+      if (state.finished) $(id).checked = false;
+    }
 
     const delayPill = $("delay-pill");
     delayPill.className = `led-status ${severityClass(data.delay_severity)}`;
@@ -634,12 +668,10 @@
     const host = $("corridor-map");
     if (!card || !host) return;
     const pts = (data.stops || []).filter((s) => typeof s.latitude === "number" && typeof s.longitude === "number");
-    if (pts.length < 2) {
-      card.classList.add("hidden");
-      return;
-    }
+    const pin = data.run_state === "CANCELLED" ? null : data.map_position;
+    const extent = pin ? [...pts, pin] : pts;
+    if (!extent.length) return;
     card.classList.remove("hidden");
-    $("map-route-pill").textContent = `${pts.length} halts mapped`;
     host.replaceChildren();
 
     const ns = "http://www.w3.org/2000/svg";
@@ -648,8 +680,8 @@
     const padX = 56;
     const padY = 38;
 
-    const lats = pts.map((p) => p.latitude);
-    const lngs = pts.map((p) => p.longitude);
+    const lats = extent.map((p) => p.latitude);
+    const lngs = extent.map((p) => p.longitude);
     const minLat = Math.min(...lats);
     const maxLat = Math.max(...lats);
     const minLng = Math.min(...lngs);
@@ -689,61 +721,12 @@
     const coords = pts.map((p) => proj(p.latitude, p.longitude));
     const fullPathD = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
 
-    // Shadow under track
-    const shadow = document.createElementNS(ns, "path");
-    shadow.setAttribute("d", fullPathD);
-    shadow.setAttribute("fill", "none");
-    shadow.setAttribute("stroke", "rgba(15,23,42,0.16)");
-    shadow.setAttribute("stroke-width", "10");
-    shadow.setAttribute("stroke-linecap", "round");
-    shadow.setAttribute("stroke-linejoin", "round");
-    shadow.setAttribute("transform", "translate(0, 4)");
-    svg.appendChild(shadow);
-
-    // Base upcoming route rail
-    const baseLine = document.createElementNS(ns, "path");
-    baseLine.setAttribute("d", fullPathD);
-    baseLine.setAttribute("fill", "none");
-    baseLine.setAttribute("stroke", "rgba(100,116,139,0.42)");
-    baseLine.setAttribute("stroke-width", "6");
-    baseLine.setAttribute("stroke-linecap", "round");
-    baseLine.setAttribute("stroke-linejoin", "round");
-    svg.appendChild(baseLine);
-
-    // Completed portion computed from progress_pct
-    const totalDist = Math.max(1, data.total_distance_km || pts[pts.length - 1].distance_km || 1);
-    const coveredDist = Math.min(totalDist, Math.max(0, data.distance_covered_km || (totalDist * (data.progress_pct || 0)) / 100));
-    const completedCoords = [coords[0]];
-    let trainXY = coords[0];
-
-    for (let i = 1; i < pts.length; i++) {
-      const prevD = pts[i - 1].distance_km || 0;
-      const curD = pts[i].distance_km || prevD;
-      if (coveredDist >= curD) {
-        completedCoords.push(coords[i]);
-        trainXY = coords[i];
-      } else if (coveredDist > prevD && curD > prevD) {
-        const frac = (coveredDist - prevD) / (curD - prevD);
-        const ix = coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * frac;
-        const iy = coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * frac;
-        completedCoords.push([ix, iy]);
-        trainXY = [ix, iy];
-        break;
-      } else {
-        break;
-      }
-    }
-
-    if (completedCoords.length >= 2) {
-      const donePath = document.createElementNS(ns, "path");
-      donePath.setAttribute("d", completedCoords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" "));
-      donePath.setAttribute("fill", "none");
-      donePath.setAttribute("stroke", "#0d9488");
-      donePath.setAttribute("stroke-width", "6");
-      donePath.setAttribute("stroke-linecap", "round");
-      donePath.setAttribute("stroke-linejoin", "round");
-      svg.appendChild(donePath);
-    }
+    const line = document.createElementNS(ns, "path");
+    line.setAttribute("d", fullPathD);
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", "var(--teal)");
+    line.setAttribute("stroke-width", "4");
+    svg.appendChild(line);
 
     // Station nodes + labels
     pts.forEach((p, idx) => {
@@ -776,25 +759,17 @@
       }
     });
 
-    // Pulsing live train beacon at interpolated geo-position
-    const halo = document.createElementNS(ns, "circle");
-    halo.setAttribute("cx", trainXY[0]);
-    halo.setAttribute("cy", trainXY[1]);
-    halo.setAttribute("r", "15");
-    halo.setAttribute("fill", "rgba(234,88,12,0.25)");
-    svg.appendChild(halo);
-
-    const trainPin = document.createElementNS(ns, "circle");
-    trainPin.setAttribute("cx", trainXY[0]);
-    trainPin.setAttribute("cy", trainXY[1]);
-    trainPin.setAttribute("r", "8.5");
-    trainPin.setAttribute("fill", "#ea580c");
-    trainPin.setAttribute("stroke", "#ffffff");
-    trainPin.setAttribute("stroke-width", "3");
-    const pinTitle = document.createElementNS(ns, "title");
-    pinTitle.textContent = `Live position: ${data.progress_pct}% (${data.distance_covered_km} km)`;
-    trainPin.appendChild(pinTitle);
-    svg.appendChild(trainPin);
+    if (pin) {
+      const [x, y] = proj(pin.latitude, pin.longitude);
+      const marker = document.createElementNS(ns, "circle");
+      marker.setAttribute("cx", x);
+      marker.setAttribute("cy", y);
+      marker.setAttribute("r", "9");
+      marker.setAttribute("fill", "#ea580c");
+      marker.setAttribute("stroke", "#fff");
+      marker.setAttribute("stroke-width", "3");
+      svg.appendChild(marker);
+    }
 
     host.appendChild(svg);
   }
@@ -976,10 +951,10 @@
       state.autoRefreshTimer = null;
     }
     // Strictly on-demand by default; optional polling runs only every 120s when tab is visible.
-    if (!$("auto-refresh").checked || !state.currentTrain) return;
+    if (state.finished || !$("auto-refresh").checked || !state.currentTrain) return;
     state.autoRefreshTimer = setInterval(() => {
       if (state.currentTrain && document.visibilityState === "visible") {
-        fetchTrainStatus(state.currentTrain, state.currentDate, false);
+        fetchTrainStatus(state.currentTrain, state.currentDate, true);
       }
     }, 120000);
   }
@@ -1111,11 +1086,11 @@
 
       const openTrain = () => {
         $("train-input").value = tr.train_number;
-        fetchTrainStatus(tr.train_number, data.journey_date || null, false);
-        $("dashboard").scrollIntoView({ behavior: "smooth", block: "start" });
+        fetchTrainStatus(tr.train_number, data.journey_date || null, false, "dashboard");
       };
       row.addEventListener("click", openTrain);
       row.addEventListener("keydown", (ev) => {
+        if (ev.target !== row) return;
         if (ev.key === "Enter" || ev.key === " ") {
           ev.preventDefault();
           openTrain();
@@ -1159,7 +1134,15 @@
       timing.appendChild(mid);
       timing.appendChild(arrBox);
 
-      // Right: single clean Tickets action (clicking anywhere else on the row opens the train)
+      const actions = el("div", "between-actions");
+      const mapBtn = el("button", "mini-btn-3d map-action", "Track on map");
+      mapBtn.type = "button";
+      mapBtn.setAttribute("aria-label", "Track " + tr.train_number + " on map");
+      mapBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        $("train-input").value = tr.train_number;
+        fetchTrainStatus(tr.train_number, data.journey_date || null, false, "map");
+      });
       const tkBtn = el("button", "mini-btn-3d ticket-cta-btn between-tk-btn", "Tickets");
       tkBtn.type = "button";
       tkBtn.addEventListener("click", (ev) => {
@@ -1177,7 +1160,8 @@
 
       row.appendChild(info);
       row.appendChild(timing);
-      row.appendChild(tkBtn);
+      actions.append(mapBtn, tkBtn);
+      row.appendChild(actions);
       list.appendChild(row);
     }
     card.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -1290,10 +1274,12 @@
       }
     });
 
-    $("refresh-btn").addEventListener("click", () => {
-      // Honor server cache & cooldown so manual clicks never waste API quota.
-      if (state.currentTrain) fetchTrainStatus(state.currentTrain, state.currentDate, false);
-    });
+    $("track-map-btn").addEventListener("click", showTrainMap);
+    for (const id of ["map-refresh", "refresh-btn"]) {
+      $(id).addEventListener("click", () => {
+        if (state.currentTrain) fetchTrainStatus(state.currentTrain, state.currentDate, true);
+      });
+    }
 
     const ticketsBtn = $("tickets-btn");
     if (ticketsBtn) {
@@ -1323,7 +1309,14 @@
       }
     });
 
-    $("auto-refresh").addEventListener("change", scheduleAutoRefresh);
+    for (const id of ["map-follow", "auto-refresh"]) {
+      $(id).addEventListener("change", (event) => {
+        const checked = event.target.checked;
+        $("auto-refresh").checked = $("map-follow").checked = checked;
+        if (checked && id === "map-follow") window.RailPulseMap?.focusTrain();
+        scheduleAutoRefresh();
+      });
+    }
 
     $("jump-current-btn").addEventListener("click", () => {
       const anchor = $("current-stop-anchor");
@@ -1355,12 +1348,9 @@
         if (bar) bar.classList.add("hidden");
         return;
       }
-      const rect = ticket.getBoundingClientRect();
-      if (rect.bottom < 70) {
-        bar.classList.remove("hidden");
-      } else {
-        bar.classList.add("hidden");
-      }
+      const mapRect = $("map-card").getBoundingClientRect();
+      const viewingMap = mapRect.top < window.innerHeight && mapRect.bottom > 0;
+      bar.classList.toggle("hidden", viewingMap || ticket.getBoundingClientRect().bottom >= 70);
     }, { passive: true });
   }
 
