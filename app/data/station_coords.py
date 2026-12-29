@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 STATION_COORDS: dict[str, tuple[float, float]] = {
     "NDLS": (28.6418, 77.2203),
     "NZM": (28.5889, 77.2512),
@@ -48,8 +50,33 @@ STATION_COORDS: dict[str, tuple[float, float]] = {
 }
 
 
+def _load_stations() -> None:
+    # Local ODbL extract. Keep the curated coordinates above for known stations.
+    with Path(__file__).with_name("india_stations.csv").open(encoding="utf-8") as rows:
+        for row in rows:
+            if row.startswith("#"):
+                continue
+            code, lat, lng = row.split(",")
+            STATION_COORDS.setdefault(code, (float(lat), float(lng)))
+
+
+_load_stations()
+
+
 def get_station_coords(code: str | None) -> tuple[float | None, float | None]:
     if not code:
         return None, None
     coords = STATION_COORDS.get(code.strip().upper())
     return coords if coords else (None, None)
+
+
+def read_coords(location: object) -> tuple[float, float] | None:
+    """Read one intact coordinate pair within the Indian rail network's bounding box."""
+    if not isinstance(location, dict):
+        return None
+    try:
+        lat = float(location.get("latitude") or location.get("lat"))
+        lng = float(location.get("longitude") or location.get("lng") or location.get("lon"))
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return (lat, lng) if 6 <= lat <= 38 and 68 <= lng <= 98 else None
