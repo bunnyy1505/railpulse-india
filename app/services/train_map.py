@@ -1,5 +1,7 @@
 """Map the selected service using provider data and known station locations."""
 
+from math import cos, hypot, radians
+
 from app.data.station_coords import get_station_coords, read_coords
 from app.models import MapPosition, RoutePoint, StationStatus, TrainLiveStatus, TrainRunState
 
@@ -9,6 +11,35 @@ def provider_position(location: object) -> MapPosition | None:
     if pair:
         return MapPosition(latitude=pair[0], longitude=pair[1], kind="provider")
     return None
+
+
+def _separation(a: RoutePoint, b: RoutePoint) -> float:
+    """Approximate distance in km for a local plausibility check."""
+    scale = cos(radians((a.latitude + b.latitude) / 2))
+    return 111 * hypot(a.latitude - b.latitude, (a.longitude - b.longitude) * scale)
+
+
+def _clean_path(points: list[RoutePoint], stops: list[RoutePoint]) -> list[RoutePoint]:
+    """Ignore isolated passing-station code mismatches, preserving scheduled stops."""
+    if len(points) < 3:
+        return points
+    halts = {(s.latitude, s.longitude) for s in stops}
+    kept = [points[0]]
+    for i, point in enumerate(points[1:-1], start=1):
+        if (point.latitude, point.longitude) not in halts:
+            before, after = kept[-1], points[i + 1]
+            a, b = before.distance_km, after.distance_km
+            # Allow for rounding and station offsets. With no mileage, only
+            # reject large excursions that return close to the previous point.
+            if a is not None and b is not None and b > a:
+                limit = 1.25 * (b - a) + 10
+            else:
+                limit = 4 * _separation(before, after) + 50
+            if min(_separation(before, point), _separation(point, after)) > limit:
+                continue
+        kept.append(point)
+    kept.append(points[-1])
+    return kept
 
 
 def prepare_map(status: TrainLiveStatus) -> None:
@@ -21,8 +52,7 @@ def prepare_map(status: TrainLiveStatus) -> None:
             path.append(RoutePoint(latitude=stop.latitude, longitude=stop.longitude,
                                    distance_km=stop.distance_km))
     # Some providers include intermediate passing points outside the stop list.
-    if not status.map_path:
-        status.map_path = path
+    status.map_path = _clean_path(status.map_path, path) if status.map_path else path
     status.map_position = _resolve_position(status)
 
 
