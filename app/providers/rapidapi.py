@@ -9,9 +9,11 @@ from typing import Any
 import httpx
 
 from app.config import IST
+from app.data.station_coords import read_coords
 from app.data.trains_catalog import TRAIN_BY_NUMBER, search_catalog
 from app.models import StationStatus, StationStop, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import LiveRailProvider, ProviderError, TrainNotFoundError, classify_delay
+from app.services.train_map import provider_position
 
 
 def _parse_int_minutes(raw: Any) -> int:
@@ -199,21 +201,26 @@ class RapidApiIRCTCProvider(LiveRailProvider):
         )
         train_type = catalog_meta.train_type if catalog_meta else "Express"
 
-        raw_stations = body.get("stations") or body.get("previous_stations") or []
+        raw_stations = body.get("stations") or []
         if isinstance(raw_stations, dict):
             raw_stations = list(raw_stations.values())
 
         # Combine previous/current/upcoming lists used by some irctc1 schemas
-        if not raw_stations and any(k in body for k in ("previous_stations", "upcoming_stations")):
+        if not raw_stations:
+            def station_list(key):
+                rows = body.get(key) or []
+                return list(rows.values()) if isinstance(rows, dict) else list(rows)
+
             raw_stations = (
-                list(body.get("previous_stations") or [])
+                station_list("previous_stations")
                 + ([body["current_station"]] if isinstance(body.get("current_station"), dict) else [])
-                + list(body.get("upcoming_stations") or [])
+                + station_list("upcoming_stations")
             )
 
         current_code = str(body.get("current_station") or body.get("current_stn_code") or "").strip()
         if isinstance(body.get("current_station"), dict):
-            current_code = str(body["current_station"].get("station_code") or "")
+            current = body["current_station"]
+            current_code = str(current.get("station_code") or current.get("stationCode") or current.get("code") or "").strip()
         current_name = str(body.get("current_station_name") or current_code or "")
         current_delay = _parse_int_minutes(
             body.get("delay") or body.get("delay_minutes") or body.get("late_mins") or body.get("train_delay")
@@ -247,7 +254,10 @@ class RapidApiIRCTCProvider(LiveRailProvider):
             else:
                 st_status = StationStatus.UPCOMING
 
+            lat, lng = read_coords(st) or (None, None)
             stop_obj = StationStop(
+                latitude=lat,
+                longitude=lng,
                 sequence=idx + 1,
                 station_code=code,
                 station_name=name,
@@ -285,7 +295,7 @@ class RapidApiIRCTCProvider(LiveRailProvider):
             run_state = TrainRunState.CANCELLED
         elif "yet to start" in msg_l or "not started" in msg_l:
             run_state = TrainRunState.NOT_STARTED
-        elif "arrived at destination" in msg_l or progress_pct >= 99.5:
+        elif "arrived at destination" in msg_l or (body.get("stations") and progress_pct >= 99.5):
             run_state = TrainRunState.ARRIVED
         else:
             run_state = TrainRunState.IN_TRANSIT
@@ -315,6 +325,7 @@ class RapidApiIRCTCProvider(LiveRailProvider):
             next_station_eta=next_stop.expected_arrival if next_stop else None,
             next_station_platform=next_stop.platform if next_stop else None,
             status_message=raw_msg,
+            map_position=provider_position(body.get("current_location") or body.get("currentLocation")),
             distance_covered_km=covered,
             total_distance_km=total_dist,
             progress_pct=progress_pct,
