@@ -227,6 +227,7 @@
   function updateUrlParams(trainNumber, dateStr) {
     const url = new URL(window.location.href);
     url.searchParams.set("train", trainNumber);
+    url.searchParams.delete("view");
     if (dateStr) {
       url.searchParams.set("date", dateStr);
     } else {
@@ -236,6 +237,7 @@
   }
 
   function showTrainMap() {
+    if (window.RailFlight?.open()) return;
     const card = $("map-card");
     card.focus({ preventScroll: true });
     card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
@@ -514,6 +516,7 @@
 
     renderGauges(data);
     renderCorridorMap(data);
+    window.RailFlight?.update(data);
     renderCoachStrip(data.coach_position);
     renderTimeline(data);
     renderForecast(data.prediction);
@@ -951,7 +954,8 @@
       state.autoRefreshTimer = null;
     }
     // Strictly on-demand by default; optional polling runs only every 120s when tab is visible.
-    if (state.finished || !$("auto-refresh").checked || !state.currentTrain) return;
+    const enabled = window.RailFlight?.following() ?? $("auto-refresh").checked;
+    if (state.finished || !enabled || !state.currentTrain) return;
     state.autoRefreshTimer = setInterval(() => {
       if (state.currentTrain && document.visibilityState === "visible") {
         fetchTrainStatus(state.currentTrain, state.currentDate, true);
@@ -1135,9 +1139,9 @@
       timing.appendChild(arrBox);
 
       const actions = el("div", "between-actions");
-      const mapBtn = el("button", "mini-btn-3d map-action", "Track on map");
+      const mapBtn = el("button", "mini-btn-3d map-action", "3D satellite");
       mapBtn.type = "button";
-      mapBtn.setAttribute("aria-label", "Track " + tr.train_number + " on map");
+      mapBtn.setAttribute("aria-label", "Track " + tr.train_number + " on 3D satellite map");
       mapBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
         $("train-input").value = tr.train_number;
@@ -1274,6 +1278,8 @@
       }
     });
 
+    window.RailFlight?.onChange(scheduleAutoRefresh);
+    $("map-flight").addEventListener("click", showTrainMap);
     $("track-map-btn").addEventListener("click", showTrainMap);
     for (const id of ["map-refresh", "refresh-btn"]) {
       $(id).addEventListener("click", () => {
@@ -1379,7 +1385,7 @@
     // Strictly on-demand: only auto-fetch on page load when a shareable ?train= param is in the URL.
     if (urlTrain && /^\d{5}$/.test(urlTrain)) {
       $("train-input").value = urlTrain;
-      fetchTrainStatus(urlTrain, urlDate || null, false);
+      fetchTrainStatus(urlTrain, urlDate || null, false, params.get("view") === "3d" ? "map" : "");
     }
   }
 
