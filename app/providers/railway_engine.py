@@ -15,10 +15,12 @@ from typing import Any
 import httpx
 
 from app.config import IST
+from app.data.station_coords import read_coords
 from app.data.trains_catalog import TRAIN_BY_NUMBER, search_catalog
 from app.models import StationStatus, StationStop, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import LiveRailProvider, ProviderError, TrainNotFoundError, classify_delay
 from app.services.cache import TTLCache
+from app.services.train_map import provider_position
 
 
 def _to_float(raw: Any, default: float = 0.0) -> float:
@@ -300,6 +302,7 @@ class RailwayEngineProvider(LiveRailProvider):
             next_station_eta=nxt_eta,
             next_station_platform=nxt_platform,
             status_message=status_message,
+            map_position=provider_position(data.get("currentLocation")),
             distance_covered_km=covered_dist,
             total_distance_km=total_dist,
             progress_pct=progress_pct,
@@ -348,8 +351,11 @@ class RailwayEngineProvider(LiveRailProvider):
                     status = StationStatus.DEPARTED
                 else:
                     status = StationStatus.UPCOMING
+                lat, lng = read_coords(st) or (None, None)
                 stops.append(
                     StationStop(
+                        latitude=lat,
+                        longitude=lng,
                         sequence=idx + 1,
                         station_code=code,
                         station_name=name,
