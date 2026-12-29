@@ -2557,3 +2557,10 @@ body:has(#hero-stage.compact.ready) .topbar [data-model] {
   .map-route-animated, .rp-live-pulse { animation: none; }
 }
 .map-footer a { color: inherit; }
+
+[data-theme="dark"] .corridor-map-live .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.88);
+}
+[data-theme="dark"] .corridor-map-live .map-route-animated {
+  stroke: #cbd5e1;
+}
