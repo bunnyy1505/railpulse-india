@@ -21,6 +21,7 @@ from app.providers.rapidapi import RapidApiIRCTCProvider
 from app.services.cache import TTLCache
 from app.services.delay_predictor import DelayPredictor
 from app.services.telemetry import TelemetryStore
+from app.services.train_map import prepare_map
 
 
 class RailService:
@@ -225,6 +226,7 @@ class RailService:
             else:
                 raise
 
+        prepare_map(status)
         status.prediction = self.predictor.predict(status)
         status.cached = False
         status.tracking_mode = "on_demand"
