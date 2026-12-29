@@ -95,6 +95,7 @@ class TrainLiveStatus(BaseModel):
     delay_severity: DelaySeverity = DelaySeverity.ON_TIME
     current_delay_minutes: int = 0
     average_speed_kmph: float = 0.0
+    reported_speed_kmph: float | None = None
     current_station_code: str | None = None
     current_station_name: str | None = None
     next_station_code: str | None = None
