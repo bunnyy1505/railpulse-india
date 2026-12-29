@@ -2512,3 +2512,48 @@ body:has(#hero-stage.compact.ready) .topbar [data-model] {
   .chip-btn { transition:none; }
   .chip-btn:hover { transform:none; }
 }
+
+/* Selected train map */
+.map-action {
+  color: white;
+  background: linear-gradient(155deg, #0a8179, #05605e);
+  border-color: #075e5a;
+  box-shadow: 0 2px 0 #034e48;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.map-action:hover { border-color: #16b5a4; }
+.map-card { scroll-margin-top: 5rem; }
+.map-card .card-header, .map-summary, .map-footer, .between-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.map-summary {
+  padding: .8rem 1rem;
+  background: var(--teal-soft);
+  border-radius: 14px;
+  margin-bottom: .8rem;
+  font-size: .9rem;
+  line-height: 1.55;
+}
+.map-summary > div { flex: 1 1 210px; overflow-wrap: anywhere; }
+.map-footer { margin-top: .8rem; }
+.map-footer .map-controls { flex-shrink: 0; }
+.map-card :disabled { opacity: .55; cursor: default; }
+#map-message:empty { display: none; }
+#map-message:not(:empty) { margin: .65rem 0; }
+.map-card .corridor-map-live { height: clamp(340px, 50vh, 545px); }
+.between-actions { justify-content: flex-start; gap: .55rem; }
+@media (max-width: 640px) {
+  .map-card { padding: 1rem .75rem; }
+  .map-card .map-controls { gap: .35rem; }
+  .map-card .mini-btn-3d { padding: .48rem .65rem; }
+  .map-card .plate-type { font-size: .65rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-route-animated, .rp-live-pulse { animation: none; }
+}
+.map-footer a { color: inherit; }
