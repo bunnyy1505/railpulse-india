@@ -38,6 +38,17 @@ The train, wheels, rails and bridge use procedural 3D geometry. The scenery uses
 
 </details>
 
+## Track a train on the map
+
+Search for a train and select **Track on map** on its dashboard or on any **Between stations** result. Try [train 12952](https://railpulse-india.onrender.com/?train=12952). **Center** zooms to the pin. **Full route** shows the journey. Select a station to see its timings and open it in Google Maps.
+
+- **Follow every 2 min** checks the selected train and service date while the tab is visible. It shares one timer with **Auto 2m** and stops at arrival or cancellation. **Refresh** requests an update subject to the server cooldown.
+- Check the source and IST timestamp. A provider location may itself be approximate. Without coordinates for the train, RailPulse uses a station report or estimates progress between mapped points. Lines connect known points and can differ from the actual track. The demo feed simulates travel.
+- **Google Maps** opens a snapshot of the displayed pin. If no position is available, the link searches for a station instead. Keep RailPulse open to follow subsequent updates.
+- The status API includes `map_path` and nullable `map_position`. Its `kind` is `provider`, `station`, `estimate`, `origin` or `destination`. Check `is_demo`, `cached` and `warning` alongside the pin.
+
+The interactive map uses Leaflet and CARTO tiles. The [station coordinate extract](app/data/india_stations.csv) is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It comes from [@railroute-ts/india 2026.9.0](https://www.npmjs.com/package/@railroute-ts/india/v/2026.9.0), filtered to India using Natural Earth country boundaries and exported as station code, latitude and longitude. Provider coordinates take priority, followed by the curated list and the extract.
+
 ## Run locally
 
 Use Python 3.12. In PowerShell, run the following from the repository root.
