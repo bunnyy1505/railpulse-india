@@ -40,7 +40,14 @@ The train, wheels, rails and bridge use procedural 3D geometry. The scenery uses
 
 ## Track a train on the map
 
-Search for a train and select **Track on map** on its dashboard or on any **Between stations** result. Try [train 12952](https://railpulse-india.onrender.com/?train=12952). **Center** zooms to the pin. **Full route** shows the journey. Select a station to see its timings and open it in Google Maps.
+Open [train 12952 in 3D](https://railpulse-india.onrender.com/?train=12952&view=3d) or choose **3D satellite** on a train dashboard or **Between stations** result. A missing position opens the regular map with available station details.
+
+- Drag to orbit and tilt. Use **+** and **−** to zoom, **2D** for overhead view, or the compass to reset. **Street map** returns to station times and the full route. Escape closes the viewer.
+- The 3D train is enlarged for visibility. Coaches follow lines between mapped points, which may differ from the tracks. **Estimated motion** uses reported speed for up to two minutes from the update time and stops at the next mapped point or halt. Speed labeled **avg** does not drive live motion. The demo can animate using its simulated average.
+- **Show pin** returns to the last mapped position. **Preview** plays an illustrative pass when motion is unavailable. The Google Maps link opens the last pin. The viewer checks for updates every two minutes while visible. **Auto 2 min** toggles these checks. Closing the view restores the dashboard setting.
+- The satellite background is a 2024 mosaic. Train updates come from the rail feed. [Sentinel-2 cloudless](https://s2maps.eu) by [EOX IT Services GmbH](https://eox.at) contains modified Copernicus Sentinel data 2024. Imagery is [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), displayed in perspective. This demo uses the [non-commercial service](https://cloudless.eox.at/license-non-commercial). For commercial deployments, obtain a suitable imagery license or change the tile source and attribution.
+
+On the street map, **Center** zooms to the pin. **Full route** shows the journey. Select a station to see its timings and open it in Google Maps.
 
 - **Follow every 2 min** checks the selected train and service date while the tab is visible. It shares one timer with **Auto 2m** and stops at arrival or cancellation. **Refresh** requests an update subject to the server cooldown.
 - Check the source and IST timestamp. A provider location may itself be approximate. Without coordinates for the train, RailPulse uses a station report or estimates progress between mapped points. Lines connect known points and can differ from the actual track. The demo feed simulates travel.
