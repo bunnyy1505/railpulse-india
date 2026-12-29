@@ -328,6 +328,12 @@
           <div class="ticket-controls">
             <div id="delay-pill" class="led-status on-time">ON TIME</div>
             <div class="mini-actions">
+              <button id="track-map-btn" class="mini-btn-3d icon-label map-action" type="button" aria-controls="map-card">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+                </svg>
+                Track on map
+              </button>
               <button id="tickets-btn" class="mini-btn-3d icon-label ticket-cta-btn" type="button" title="Check seat availability & book on IRCTC">
                 <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>
@@ -443,7 +449,7 @@
       </article>
 
       <!-- Corridor Geo Map Card -->
-      <article id="map-card" class="surface-3d map-card hidden">
+      <article id="map-card" class="surface-3d map-card hidden" tabindex="-1" aria-labelledby="map-heading">
         <div class="card-header">
           <div class="header-with-icon">
             <span class="section-icon teal-icon" aria-hidden="true">
@@ -453,22 +459,38 @@
               </svg>
             </span>
             <div>
-              <h3>Live Corridor Map</h3>
-              <p class="muted-sm">Geo-projected India rail corridor with real-time progress beacon</p>
+              <h3 id="map-heading">Train map</h3>
+              <p id="map-subtitle" class="muted-sm"></p>
             </div>
           </div>
           <div class="map-controls">
             <span id="map-route-pill" class="plate-type">--</span>
-            <button id="map-focus-btn" class="mini-btn-3d icon-label" type="button" title="Zoom to live train position">
+            <button id="map-focus-btn" class="mini-btn-3d icon-label" type="button" title="Center on the latest available position">
               <svg class="ui-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/>
               </svg>
               <span>Center</span>
             </button>
-            <button id="map-fit-btn" class="mini-btn-3d" type="button" title="Fit entire route">Fit</button>
+            <button id="map-fit-btn" class="mini-btn-3d" type="button" title="Fit entire route">Full route</button>
           </div>
         </div>
-        <div id="corridor-map" class="corridor-map corridor-map-live"></div>
+        <div class="map-summary">
+          <div role="status">
+            <strong id="map-source"></strong>
+            <div class="muted-sm" id="map-time"></div>
+            <div class="muted-sm" id="map-warning"></div>
+          </div>
+          <a class="mini-btn-3d map-action" id="map-google" target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+        </div>
+        <div id="corridor-map" class="corridor-map corridor-map-live" aria-label="Train route and stations"></div>
+        <p id="map-message" class="muted-sm" role="status"></p>
+        <div class="map-footer">
+          <span class="muted-sm">Lines connect known points. Station data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</span>
+          <div class="map-controls">
+            <label class="toggle-chip"><input id="map-follow" type="checkbox" /> Follow every 2 min</label>
+            <button id="map-refresh" class="mini-btn-3d" type="button">Refresh</button>
+          </div>
+        </div>
       </article>
 
       <!-- 3D Coach Composition Strip -->
