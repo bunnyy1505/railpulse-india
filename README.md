@@ -47,7 +47,7 @@ Search for a train and select **Track on map** on its dashboard or on any **Betw
 - **Google Maps** opens a snapshot of the displayed pin. If no position is available, the link searches for a station instead. Keep RailPulse open to follow subsequent updates.
 - The status API includes `map_path` and nullable `map_position`. Its `kind` is `provider`, `station`, `estimate`, `origin` or `destination`. Check `is_demo`, `cached` and `warning` alongside the pin.
 
-The interactive map uses Leaflet and CARTO tiles. The [station coordinate extract](app/data/india_stations.csv) is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It comes from [@railroute-ts/india 2026.9.0](https://www.npmjs.com/package/@railroute-ts/india/v/2026.9.0), filtered to India using Natural Earth country boundaries and exported as station code, latitude and longitude. Provider coordinates take priority, followed by the curated list and the extract.
+The interactive map uses Leaflet with OpenStreetMap tiles. Follow the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) and use a dedicated tile service for high traffic. The [station coordinate extract](app/data/india_stations.csv) is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It comes from [@railroute-ts/india 2026.9.0](https://www.npmjs.com/package/@railroute-ts/india/v/2026.9.0), filtered to India using Natural Earth country boundaries and exported as station code, latitude and longitude. Provider coordinates take priority, followed by the curated list and the extract.
 
 ## Run locally
 
