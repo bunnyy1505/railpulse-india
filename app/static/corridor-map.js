@@ -1,13 +1,4 @@
-/*
- * RailPulse India — Interactive Live Corridor Map (Leaflet + Google-Maps-style tiles)
- * Features:
- *   - Real zoomable/pannable map tiles (CartoDB Voyager for Day / Dark Matter for Night)
- *   - Auto-switches tile theme live via MutationObserver on data-theme
- *   - Animated glowing route polyline (completed teal + flowing dashed upcoming corridor)
- *   - Directional rotating live train marker with radar pulse oriented toward next halt
- *   - Clickable station popups with IST ETA, platform, halt, and delay badge
- *   - Smooth "Center Train" and "Fit Route" controls
- */
+/* Interactive route and latest position for the selected train and service date. */
 (() => {
   const LIGHT_TILES = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
   const DARK_TILES = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
@@ -16,11 +7,15 @@
   let map = null;
   let tileLayer = null;
   let routeGroup = null;
-  let trainMarker = null;
   let lastTrainLatLng = null;
   let lastBounds = null;
   let currentTheme = "";
   let themeObserver = null;
+  let journey = "";
+  const byId = id => document.getElementById(id);
+  const coords = point => [point.latitude, point.longitude];
+  const googleMaps = query => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query);
+  const animate = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function escapeHtml(text) {
     return String(text ?? "")
@@ -56,9 +51,18 @@
         subdomains: "abcd",
         maxZoom: 18,
       }).addTo(map);
+      tileLayer.on("tileerror", () => {
+        if (!host.classList.contains("hidden")) {
+          byId("map-message").textContent = "Some base map tiles are unavailable. The route overlay still works.";
+        }
+      });
+      tileLayer.on("tileload", () => { byId("map-message").textContent = ""; });
       currentTheme = theme;
 
       routeGroup = window.L.layerGroup().addTo(map);
+      map.on("resize", () => {
+        if (lastTrainLatLng && !map.getBounds().contains(lastTrainLatLng)) fitRoute(false);
+      });
 
       if (!themeObserver) {
         themeObserver = new MutationObserver(() => {
@@ -78,81 +82,94 @@
     return true;
   }
 
-  function interpolateTrainPosition(pts, data) {
-    const totalDist = Math.max(1, data.total_distance_km || pts[pts.length - 1].distance_km || 1);
-    const coveredDist = Math.min(
-      totalDist,
-      Math.max(0, data.distance_covered_km || (totalDist * (data.progress_pct || 0)) / 100)
-    );
-
-    const completed = [[pts[0].latitude, pts[0].longitude]];
-    const upcoming = [];
-    let trainPos = [pts[0].latitude, pts[0].longitude];
-    let bearing = computeBearing(pts[0].latitude, pts[0].longitude, pts[1].latitude, pts[1].longitude);
-    let splitDone = false;
-
-    for (let i = 1; i < pts.length; i++) {
-      const prev = pts[i - 1];
-      const cur = pts[i];
-      const prevD = prev.distance_km || 0;
-      const curD = cur.distance_km || prevD;
-
-      if (!splitDone) {
-        if (coveredDist >= curD) {
-          completed.push([cur.latitude, cur.longitude]);
-          trainPos = [cur.latitude, cur.longitude];
-          bearing = computeBearing(prev.latitude, prev.longitude, cur.latitude, cur.longitude);
-        } else if (coveredDist > prevD && curD > prevD) {
-          const frac = (coveredDist - prevD) / (curD - prevD);
-          const lat = prev.latitude + (cur.latitude - prev.latitude) * frac;
-          const lng = prev.longitude + (cur.longitude - prev.longitude) * frac;
-          trainPos = [lat, lng];
-          bearing = computeBearing(prev.latitude, prev.longitude, cur.latitude, cur.longitude);
-          completed.push(trainPos);
-          upcoming.push(trainPos, [cur.latitude, cur.longitude]);
-          splitDone = true;
-        } else {
-          upcoming.push(trainPos, [cur.latitude, cur.longitude]);
-          splitDone = true;
-        }
-      } else {
-        upcoming.push([cur.latitude, cur.longitude]);
-      }
+  function describe(data, pts, pin) {
+    const station = data.current_station_name || data.current_station_code;
+    const cancelled = data.run_state === "CANCELLED";
+    const labels = {
+      provider: "Provider location",
+      station: "Last station",
+      estimate: pin?.distance_km == null ? "Provider estimate" : "Estimated from route progress",
+      origin: "Not started · Origin",
+      destination: "Arrived · Destination",
+    };
+    let label = labels[pin?.kind] || (cancelled ? "Cancelled" : "Position unavailable");
+    if (data.is_demo) label = "Simulated · " + label;
+    const next = data.next_station_code && data.run_state === "IN_TRANSIT"
+      ? " · Next " + data.next_station_code + (data.next_station_eta ? " at " + data.next_station_eta : "")
+      : "";
+    byId("map-heading").textContent = "Train map · " + data.train_number;
+    byId("map-subtitle").textContent = data.train_name + " · " + data.journey_date;
+    const context = station && !cancelled ? " · " + (pin?.kind === "estimate" ? "Last stop " : "") + station : "";
+    byId("map-source").textContent = label + context + next;
+    byId("map-route-pill").textContent = pts.length + " / " + data.stops.length + " stops";
+    const cache = data.cached ? (data.cache_expires_in_seconds > 0 ? "Cached" : "Last saved status") : "Updated";
+    byId("map-time").textContent = cache + " · " + data.last_updated_ist;
+    byId("map-warning").textContent = data.data_source === "demo" ? "" : data.warning || "";
+    const link = byId("map-google");
+    const place = (!cancelled && station) || data.source_name || data.source_code;
+    link.classList.toggle("hidden", !pin && !place);
+    if (pin) {
+      link.href = googleMaps(coords(pin).join(","));
+      link.textContent = "Google Maps ↗";
+      link.title = "Open a snapshot of this pin in Google Maps";
+    } else if (place) {
+      link.href = googleMaps(place + " railway station, India");
+      link.textContent = (!cancelled && station ? "Station" : "Origin") + " on Google Maps ↗";
+      link.title = "Search for " + place + " railway station";
+    } else {
+      link.removeAttribute("href");
     }
-
-    if (upcoming.length === 0) {
-      upcoming.push(trainPos);
-    }
-
-    return { completed, upcoming, trainPos, bearing };
+    return label;
   }
 
   function render(data) {
-    const card = document.getElementById("map-card");
-    const host = document.getElementById("corridor-map");
-    if (!card || !host) return false;
-
-    const pts = (data.stops || []).filter(
-      (s) => typeof s.latitude === "number" && typeof s.longitude === "number"
-    );
-    if (pts.length < 2) {
-      card.classList.add("hidden");
+    const host = byId("corridor-map");
+    const pts = data.stops.filter(s => Number.isFinite(s.latitude) && Number.isFinite(s.longitude));
+    const path = data.map_path?.length ? data.map_path : pts;
+    const pin = data.run_state === "CANCELLED" ? null : data.map_position;
+    const trainPos = pin ? coords(pin) : null;
+    const label = describe(data, pts, pin);
+    const key = data.train_number + "/" + data.journey_date;
+    const reset = journey !== key || !lastBounds;
+    journey = key;
+    byId("map-card").classList.remove("hidden");
+    const available = Boolean(path.length || pin);
+    host.classList.toggle("hidden", !available);
+    byId("map-focus-btn").disabled = !pin || !window.L;
+    byId("map-fit-btn").disabled = !available || !window.L;
+    routeGroup?.clearLayers();
+    lastTrainLatLng = trainPos;
+    lastBounds = null;
+    if (!available) {
+      byId("map-message").textContent = "No coordinates for this service yet. Check the station details below.";
       return true;
     }
+    if (!ensureMap(host)) {
+      byId("map-message").textContent = "Interactive map unavailable. Showing a route sketch.";
+      return false;
+    }
+    if (reset) byId("map-message").textContent = "";
 
-    if (!ensureMap(host)) return false;
-
-    card.classList.remove("hidden");
-    const pill = document.getElementById("map-route-pill");
-    if (pill) pill.textContent = `${pts.length} halts mapped`;
-
-    routeGroup.clearLayers();
-
-    const { completed, upcoming, trainPos, bearing } = interpolateTrainPosition(pts, data);
-    const allCoords = pts.map((p) => [p.latitude, p.longitude]);
+    const allCoords = path.map(coords);
+    const distance = pin?.distance_km ?? data.distance_covered_km;
+    let split = 0;
+    if (data.run_state === "ARRIVED") split = path.length;
+    else if (data.run_state === "IN_TRANSIT" && distance > 0) {
+      path.forEach((point, i) => {
+        if (point.distance_km != null && point.distance_km <= distance) split = i + 1;
+      });
+    }
+    const completed = allCoords.slice(0, split);
+    const upcoming = allCoords.slice(Math.max(0, split - 1));
+    if (pin?.kind === "estimate" && pin.distance_km != null && split > 0 && split < path.length) {
+      completed.push(trainPos);
+      upcoming[0] = trainPos;
+    }
+    const next = allCoords[split] || allCoords.at(-1);
+    const bearing = next && trainPos ? computeBearing(...trainPos, ...next) : 0;
 
     // Ambient soft outer track halo
-    window.L.polyline(allCoords, {
+    if (allCoords.length > 1) window.L.polyline(allCoords, {
       color: "#0d9488",
       weight: 11,
       opacity: 0.16,
@@ -211,6 +228,7 @@
           <div class="rp-popup-meta">${escapeHtml(st.distance_km)} km · Day ${escapeHtml(st.day)}${st.platform ? ` · PF ${escapeHtml(st.platform)}` : ""}</div>
           <div class="rp-popup-time">Expected <strong>${escapeHtml(expTime)} IST</strong> (Sch ${escapeHtml(schTime)})</div>
           <span class="rp-popup-delay" style="color:${delayColor};">${delayLabel}</span>
+          <div><a href="${googleMaps(coords(st).join(","))}" target="_blank" rel="noopener noreferrer">Station on Google Maps ↗</a></div>
         </div>
       `;
 
@@ -228,7 +246,16 @@
       }
     });
 
-    // Live animated directional train marker
+    if (pin) addTrain(data, trainPos, bearing, label);
+    lastBounds = window.L.latLngBounds([...allCoords, ...pts.map(coords)]);
+    if (pin) lastBounds.extend(trainPos);
+    map.invalidateSize({ pan: false });
+    if (reset) fitRoute(false);
+    else if (pin && byId("map-follow").checked) map.panTo(trainPos, { animate: animate() });
+    return true;
+  }
+
+  function addTrain(data, trainPos, bearing, label) {
     const trainIcon = window.L.divIcon({
       className: "rp-live-train-wrap",
       html: `
@@ -250,41 +277,28 @@
     const delayTxt = data.current_delay_minutes <= 5 ? "On time" : `+${data.current_delay_minutes}m late`;
     const trainPopup = `
       <div class="rp-popup">
-        <div class="rp-popup-head">${escapeHtml(data.train_number)} · Live Train</div>
+        <div class="rp-popup-head">${escapeHtml(data.train_number)} · ${escapeHtml(label)}</div>
         <div class="rp-popup-meta">${escapeHtml(data.train_name)}</div>
-        <div class="rp-popup-time">Speed <strong>${escapeHtml(speedTxt)}</strong> · ${escapeHtml(data.progress_pct)}% complete</div>
+        <div class="rp-popup-time">Average speed <strong>${escapeHtml(speedTxt)}</strong> · ${escapeHtml(data.progress_pct)}% complete</div>
         <div class="rp-popup-meta">${escapeHtml(data.status_message)}</div>
         <span class="rp-popup-delay" style="color:${data.current_delay_minutes <= 5 ? "#059669" : "#ea580c"};">${delayTxt}</span>
       </div>
     `;
 
-    trainMarker = window.L.marker(trainPos, { icon: trainIcon, zIndexOffset: 1000 })
+    window.L.marker(trainPos, { icon: trainIcon, zIndexOffset: 1000 })
       .bindPopup(trainPopup)
       .addTo(routeGroup);
-
-    lastTrainLatLng = trainPos;
-    lastBounds = window.L.latLngBounds(allCoords);
-
-    setTimeout(() => {
-      if (map) {
-        map.invalidateSize();
-        map.fitBounds(lastBounds, { padding: [36, 36], maxZoom: 10 });
-      }
-    }, 80);
-
-    return true;
   }
 
   function focusTrain() {
     if (map && lastTrainLatLng) {
-      map.flyTo(lastTrainLatLng, 8, { duration: 0.9 });
-      if (trainMarker) trainMarker.openPopup();
+      map.setView(lastTrainLatLng, Math.max(9, map.getZoom()), { animate: animate() });
     }
   }
 
-  function fitRoute() {
+  function fitRoute(animated = true) {
     if (map && lastBounds) {
-      map.fitBounds(lastBounds, { padding: [36, 36], maxZoom: 10, animate: true });
+      map.fitBounds(lastBounds, { padding: [36, 36], maxZoom: 11, animate: animated && animate() });
     }
   }
 
