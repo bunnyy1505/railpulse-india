@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import re
 import unittest
+import xml.etree.ElementTree as ET
 
 try:
     from fastapi.testclient import TestClient
@@ -34,6 +36,22 @@ class TestRailPulseAPI(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIn("RailPulse", resp.text)
         self.assertIn("voice-ask-btn", resp.text)
+
+    def test_rail_icons_resolve(self) -> None:
+        sprite = self.client.get("/static/rail-icons.svg")
+        self.assertEqual(sprite.status_code, 200)
+        self.assertIn("image/svg+xml", sprite.headers["content-type"])
+        root = ET.fromstring(sprite.content)
+        ids = [node.attrib["id"] for node in root.iter() if "id" in node.attrib]
+        self.assertEqual(len(ids), len(set(ids)))
+        symbols = {s.attrib["id"] for s in root.findall("{http://www.w3.org/2000/svg}symbol")}
+
+        page = self.client.get("/").text
+        references = set(re.findall(r"/static/rail-icons[.]svg#([a-z-]+)", page))
+        self.assertIn("brand", references)
+        # Scripts choose a train profile and add map and result actions at runtime.
+        references.update({"electric", "bullet", "cab", "satellite", "ticket"})
+        self.assertFalse(references - symbols, f"Missing icons: {references - symbols}")
 
     def test_voice_module_served(self) -> None:
         resp = self.client.get("/static/voice.js")
