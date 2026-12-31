@@ -243,10 +243,9 @@
         <div class="rp-live-train">
           <span class="rp-live-pulse"></span>
           <span class="rp-live-pulse delay"></span>
-          <div class="rp-live-badge" style="transform: rotate(${bearing.toFixed(0)}deg);">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-              <path d="M12 2L19 20L12 16L5 20L12 2Z" fill="#ffffff"/>
-            </svg>
+          <div class="rp-live-badge">
+            <svg width="24" height="24" aria-hidden="true"><use href="/static/rail-icons.svg#cab"/></svg>
+            <span class="rp-heading" style="transform: rotate(${bearing.toFixed(0)}deg);"></span>
           </div>
         </div>
       `,
