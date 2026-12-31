@@ -51,7 +51,14 @@ body:has(#flight[open]) { overflow: hidden; }
 .flight-top button { flex-shrink:0; }
 .flight-title { min-width:0; text-shadow: 0 2px 6px #041221, 0 0 15px #000e; }
 .flight-kicker { display:flex; align-items:center; gap:8px; text-transform:uppercase; font-weight:800; font-size:11px; letter-spacing:.14em; }
-.flight-kicker i { width:8px; height:8px; background:#ff7833; border-radius:50%; box-shadow:0 0 0 4px #fa8c3944; }
+#flight .rail-icon { stroke:none; --trim:var(--cyan); }
+#flight .flight-kicker .rail-icon { color:#ff9455; --trim:white; width:18px; height:18px; }
+#flight #flight-auto { gap:5px; }
+#flight #flight-auto .rail-icon { width:16px; height:16px; --lamp:#677991; }
+#flight #flight-auto[aria-pressed=true] .rail-icon { --lamp:#56ffbd; }
+@media (max-width:380px) {
+  #flight #flight-auto .rail-icon { display:none; }
+}
 .flight-kicker span { color:#aac8da; }
 #flight-title { margin-top:2px; font-size:clamp(15px,1.7vw,23px); font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #flight #flight-street { width:auto; padding:0 15px; gap:8px; margin-left:auto; }
