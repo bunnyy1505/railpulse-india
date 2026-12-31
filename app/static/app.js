@@ -133,6 +133,19 @@
     }
   }
 
+  function railIcon(name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "rail-icon");
+    svg.setAttribute("width", "18");
+    svg.setAttribute("height", "18");
+    const use = document.createElementNS(ns, "use");
+    use.setAttribute("href", "/static/rail-icons.svg#" + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
   async function loadPopularTrains() {
     try {
       const res = await fetch("/api/trains/search?q=&limit=8");
@@ -142,14 +155,11 @@
       wrap.replaceChildren();
       for (const t of data.results || []) {
         const btn = el("button", "chip-btn");
+        const profile = /vande bharat|shatabdi/i.test(t.train_type) ? "bullet" : "electric";
         btn.innerHTML = `
-          <span class="train-id">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <rect x="5" y="2" width="14" height="16" rx="4"/><path d="M5 11h14M8 15h1m6 0h1M9 18l-3 4m9-4 3 4"/>
-            </svg>
-          </span>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 18 18 6M6 6h12v12"/>
+          <span class="train-id"></span>
+          <svg class="train-profile" width="108" height="40" aria-hidden="true" focusable="false">
+            <use href="/static/rail-icons.svg#${profile}"/>
           </svg>`;
         btn.querySelector(".train-id").append(t.train_number);
         btn.append(el("span", "quick-name", t.train_name),
@@ -500,7 +510,9 @@
     $("progress-fill").style.width = `${data.progress_pct}%`;
     $("train-marker").style.left = `${data.progress_pct}%`;
 
-    $("metric-state").textContent = data.run_state.replace("_", " ");
+    const runState = $("metric-state");
+    runState.textContent = data.run_state.replaceAll("_", " ");
+    runState.closest(".lcd-tile").dataset.state = data.run_state;
     $("metric-next").textContent = data.next_station_code
       ? `${data.next_station_code} · ${data.next_station_eta || "--"}${data.next_station_platform ? ` (PF ${data.next_station_platform})` : ""}`
       : "Destination";
@@ -1164,6 +1176,8 @@
 
       row.appendChild(info);
       row.appendChild(timing);
+      mapBtn.prepend(railIcon("satellite"));
+      tkBtn.prepend(railIcon("ticket"));
       actions.append(mapBtn, tkBtn);
       row.appendChild(actions);
       list.appendChild(row);
