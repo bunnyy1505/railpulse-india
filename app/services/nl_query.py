@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -13,6 +14,7 @@ from app.config import Settings
 from app.data.trains_catalog import TRAIN_BY_NUMBER
 from app.models import AskHistoryTurn, AskResponse, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import ProviderError
+from app.services.connections import check_connection
 from app.services.rail_service import RailService
 from app.services.journey_planner import JourneyPlanner, parse_route
 
@@ -339,6 +341,31 @@ class NaturalLanguageQueryService:
     ) -> AskResponse:
         cleaned = question.strip()
         lang = "hi" if language == "hi" else "en"
+        # Match an explicit service day and onward departure so overnight trips
+        # are never silently assigned to the wrong day.
+        transfer = re.fullmatch(
+            r"connection ([0-9]{5}) on (\d{4}-\d{2}-\d{2}) at ([A-Z0-9]{1,8}) "
+            r"leaving (\d{4}-\d{2}-\d{2} \d{2}:\d{2})(?: to ([A-Z0-9]{1,8}))?[?]?", cleaned, re.I)
+        if transfer:
+            number, day, station, departure, onward = transfer.groups()
+            try:
+                datetime.strptime(day, "%Y-%m-%d")
+                result = await check_connection(self.rail_service, number, day, station.upper(),
+                                                datetime.fromisoformat(departure), 20,
+                                                onward.upper() if onward else None)
+                margin = result["margin_minutes"]
+                note = "Simulated train. " if result["simulated"] else ""
+                answer = (f"{note}{station.upper()} · {result['risk'].capitalize()} · "
+                          f"{margin:+d} min after a 20 min transfer. "
+                          f"Estimated arrival {result['arrival'][:16].replace('T', ' ')} IST. "
+                          f"Check the departure with the operator.")
+                if result["alternatives"]:
+                    answer += " Later departures (IST): " + ", ".join(
+                        f"{option['number']} at {option['departure'][:16].replace('T', ' ')}"
+                        for option in result["alternatives"])
+            except (ProviderError, ValueError, OverflowError):
+                answer = "I could not verify that transfer. Check the train, service day and upcoming station code."
+            return AskResponse(question=cleaned, intent="connection", answer=answer, answer_source="planner")
         plan = parse_route(cleaned, journey_date)
         if plan is not None:
             return await self.planner.answer(cleaned, plan, lang)
