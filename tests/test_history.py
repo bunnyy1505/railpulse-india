@@ -78,3 +78,23 @@ def test_failed_postgres_does_not_fall_back_or_leak_credentials(tmp_path, caplog
     assert store.get_stats()["error"] == "unavailable"
     assert not path.exists()
     assert "secretvalue" not in caplog.text + str(store.get_stats())
+
+
+def test_history_queries_with_bound_parameters(database, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+
+    path, url = database
+    monkeypatch.setenv("TELEMETRY_DATABASE_URL", url)
+    monkeypatch.setenv("TELEMETRY_DB_PATH", str(path))
+    monkeypatch.setenv("ENABLE_TELEMETRY", "true")
+    monkeypatch.setenv("RAIL_PROVIDER", "demo")
+    with TestClient(create_app()) as client:
+        store = client.app.state.rail_service.telemetry
+        assert store.record(reading())
+        assert store.record(reading("ARRIVED", 20))
+        summary = client.get("/api/trains/12952/history")
+        assert summary.status_code == 200
+        assert summary.json()["mean_delay"] == 20
+        timeline = client.get("/api/trains/12952/history?day=2026-12-29")
+        assert len(timeline.json()["observations"]) == 2
