@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
@@ -85,6 +85,21 @@ def create_app() -> FastAPI:
             telemetry=rail_service.telemetry.get_stats(),
             server_time_ist=datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S IST"),
         )
+
+    @app.get("/metrics", tags=["System"], response_class=Response)
+    def metrics() -> Response:
+        """Process-local counters. No train IDs, request text or provider credentials."""
+        stats = rail_service.get_cache_stats()
+        lines = []
+        for name, kind, value in [
+            ("status_provider_calls_total", "counter", stats["upstream_calls"]),
+            ("status_coalesced_total", "counter", stats["coalesced"]),
+            ("status_cache_hits_total", "counter", stats["hits"]),
+            ("status_stale_hits_total", "counter", stats["stale_hits"]),
+            ("status_cache_entries", "gauge", stats["entries"]),
+        ]:
+            lines.extend([f"# TYPE railpulse_{name} {kind}", f"railpulse_{name} {value}"])
+        return Response("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
     @app.get("/api/trains/search", response_model=SearchResponse, tags=["Trains"])
     async def search_trains(
