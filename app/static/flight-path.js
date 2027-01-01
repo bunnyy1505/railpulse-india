@@ -61,7 +61,8 @@
     const moving = !stale && data.run_state === "IN_TRANSIT" && speed > 0 &&
       Number.isFinite(time) && time <= now + 30000 && now - time < 120000 &&
       !data.stops.some(s => s.status === "AT_STATION" && s.station_code === data.current_station_code);
-    const step = points.find(p => p.s > 0);
+    // Survey vertices describe bends, not new train fixes. Follow the curve up to the halt.
+    const step = data.track_source ? points.at(-1) : points.find(p => p.s > 0);
     const metersPerPixel = 40075016.686 * Math.cos(pin.latitude * Math.PI / 180) / world;
     // No dead reckoning past the next mapped point, halt, or two-minute update window.
     const limit = Math.min(step?.s ?? 0, next ? (next.distance_km - km) * 1000 / metersPerPixel : Infinity);
