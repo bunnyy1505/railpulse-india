@@ -1,7 +1,7 @@
 """Train a lightweight Ridge Regression delay-forecast model for RailPulse India.
 
 Runs with zero external ML dependencies (pure Python linear algebra) so any AI
-engineer can bootstrap immediately, then retrain directly from live SQLite telemetry
+engineer can bootstrap immediately, then retrain directly from live SQLite or PostgreSQL telemetry
 collected by the web app:
 
     python scripts/train_delay_model.py --bootstrap
@@ -14,7 +14,6 @@ import argparse
 import json
 import math
 import random
-import sqlite3
 import sys
 from pathlib import Path
 
@@ -104,42 +103,22 @@ def generate_bootstrap_dataset(samples: int = 1200, seed: int = 42) -> tuple[lis
     return X, y
 
 
-def load_dataset_from_db(db_path: Path) -> tuple[list[list[float]], list[float], list[str]]:
-    """Pair intermediate snapshots with the final observed delay for each (train, journey_date)."""
-    if not db_path.is_file():
+def load_dataset_from_db(db_path: Path, database_url: str = "") -> tuple[list[list[float]], list[float], list[str]]:
+    """Use the same completed journeys and exclusions as the history report."""
+    from app.services.telemetry import TelemetryStore
+
+    if not database_url and not db_path.is_file():
         raise FileNotFoundError(f"Telemetry DB not found at {db_path}")
-
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
-    rows = conn.execute(
-        """
-        SELECT train_number, train_type, journey_date, run_state, delay_minutes,
-               distance_covered_km, total_distance_km, hour_of_day, month
-        FROM status_snapshots
-        WHERE lower(data_source) NOT LIKE 'demo%'
-        ORDER BY journey_date, id
-        """
-    ).fetchall()
-    conn.close()
-
-    finals = {}
-    for row in rows:
-        if row["run_state"] == "ARRIVED":
-            key = row["train_number"], row["journey_date"]
-            finals[key] = max(0.0, float(row["delay_minutes"]))
-
+    rows = TelemetryStore(db_path, database_url=database_url).training_rows()
     X, y, dates = [], [], []
     for row in rows:
-        key = row["train_number"], row["journey_date"]
-        if key not in finals or row["run_state"] != "IN_TRANSIT":
-            continue
         train = TRAIN_BY_NUMBER.get(row["train_number"])
         features = build_features(
             row["delay_minutes"], row["total_distance_km"] - row["distance_covered_km"],
             train.congestion_index if train else 0.55, row["hour_of_day"], row["month"], row["train_type"],
         )
         X.append([features[k] for k in FEATURE_NAMES])
-        y.append(finals[key])
+        y.append(max(0.0, float(row["final_delay"])))
         dates.append(row["journey_date"])
     return X, y, dates
 
@@ -171,6 +150,7 @@ def main() -> None:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--bootstrap", action="store_true", help="Train from synthetic Indian Railways corridor data.")
     group.add_argument("--from-db", type=Path, help="Train from collected SQLite telemetry snapshots.")
+    group.add_argument("--from-store", action="store_true", help="Read the configured RailPulse telemetry store.")
     parser.add_argument("--output", type=Path, default=ROOT / "models" / "delay_model.json")
     parser.add_argument("--alpha", type=float, default=1.0, help="Ridge L2 regularization strength.")
     parser.add_argument("--samples", type=int, default=1200, help="Sample count for --bootstrap mode.")
@@ -182,10 +162,20 @@ def main() -> None:
         X, y = generate_bootstrap_dataset(samples=args.samples)
         source_label = f"synthetic-bootstrap-n{len(y)}"
     else:
-        X, y, dates = load_dataset_from_db(args.from_db)
+        from app.config import Settings
+        from app.services.telemetry import STORE_ERRORS
+
+        settings = Settings()
+        try:
+            if args.from_store:
+                X, y, dates = load_dataset_from_db(settings.telemetry_db_path, settings.telemetry_database_url)
+            else:
+                X, y, dates = load_dataset_from_db(args.from_db)
+        except STORE_ERRORS:
+            raise SystemExit("Cannot read the telemetry store. Check its path or connection settings.") from None
         if len(X) < 30:
             raise SystemExit(
-                f"Need at least 30 paired en-route -> arrived snapshots in {args.from_db}, found {len(X)}. "
+                f"Need at least 30 paired en-route -> arrived snapshots, found {len(X)}. "
                 "Collect more data or run with --bootstrap first."
             )
         source_label = f"telemetry-db-n{len(y)}"
