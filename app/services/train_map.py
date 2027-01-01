@@ -1,6 +1,11 @@
 """Map the selected service using provider data and known station locations."""
 
-from math import cos, hypot, radians
+import json
+import os
+import re
+from bisect import bisect_left
+from math import cos, hypot, isfinite, radians
+from pathlib import Path
 
 from app.data.station_coords import get_station_coords, read_coords
 from app.models import MapPosition, RoutePoint, StationStatus, TrainLiveStatus, TrainRunState
@@ -42,6 +47,55 @@ def _clean_path(points: list[RoutePoint], stops: list[RoutePoint]) -> list[Route
     return kept
 
 
+def _track_shape(status: TrainLiveStatus) -> tuple[list[RoutePoint], str] | None:
+    """Read a service-specific directed GeoJSON line with surveyed route mileages."""
+    directory = os.getenv("RAIL_TRACK_DIR")
+    if not directory or not re.fullmatch("[0-9]{5}", status.train_number):
+        return None
+    path = Path(directory) / (status.train_number + ".geojson")
+    try:
+        if path.stat().st_size > 2_000_000:
+            return None
+        feature = json.loads(path.read_text(encoding="utf-8"))
+        props, geom = feature["properties"], feature["geometry"]
+        if (feature["type"] != "Feature" or geom["type"] != "LineString" or
+                props["from"] != status.source_code or props["to"] != status.destination_code):
+            return None
+        source = props["attribution"]
+        if not isinstance(source, str) or not 0 < len(source.strip()) <= 200:
+            return None
+        coords, km = geom["coordinates"], props["distance_km"]
+        if not 2 <= len(coords) <= 20000 or len(coords) != len(km):
+            return None
+        points = []
+        for (lon, lat), distance in zip(coords, km):
+            if not read_coords({"lat": lat, "lng": lon}) or not isfinite(distance) or distance < 0:
+                return None
+            point = RoutePoint(latitude=lat, longitude=lon, distance_km=distance)
+            if points:
+                step = distance - points[-1].distance_km
+                if step <= 0 or _separation(point, points[-1]) > step * 1.25 + 1:
+                    return None
+            points.append(point)
+        total = status.total_distance_km or (status.stops[-1].distance_km if status.stops else 0)
+        if km[0] != 0 or not total or abs(km[-1] - total) > max(2, total * .01):
+            return None
+        # A reroute or stale survey must not silently replace the provider route.
+        for stop in status.stops:
+            if stop.latitude is None or stop.longitude is None:
+                continue
+            i = min(max(1, bisect_left(km, stop.distance_km)), len(points) - 1)
+            a, b = points[i - 1], points[i]
+            t = (stop.distance_km - km[i - 1]) / (km[i] - km[i - 1])
+            projected = RoutePoint(latitude=a.latitude + t * (b.latitude - a.latitude),
+                                   longitude=a.longitude + t * (b.longitude - a.longitude))
+            if _separation(projected, stop) > 3:
+                return None
+        return points, source.strip()
+    except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError):
+        return None
+
+
 def prepare_map(status: TrainLiveStatus) -> None:
     """Enrich each fresh status once, before caching it for dashboard and AI queries."""
     path = []
@@ -52,7 +106,12 @@ def prepare_map(status: TrainLiveStatus) -> None:
             path.append(RoutePoint(latitude=stop.latitude, longitude=stop.longitude,
                                    distance_km=stop.distance_km))
     # Some providers include intermediate passing points outside the stop list.
-    status.map_path = _clean_path(status.map_path, path) if status.map_path else path
+    track = _track_shape(status)
+    if track:
+        status.map_path, status.track_source = track
+    else:
+        status.track_source = None
+        status.map_path = _clean_path(status.map_path, path) if status.map_path else path
     status.map_position = _resolve_position(status)
 
 
