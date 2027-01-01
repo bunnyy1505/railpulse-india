@@ -14,6 +14,7 @@ from app.config import Settings
 from app.data.trains_catalog import TRAIN_BY_NUMBER
 from app.models import AskHistoryTurn, AskResponse, TrainLiveStatus, TrainRunState, TrainSummary
 from app.providers.base import ProviderError
+from app.services.policy import policy_answer
 from app.services.connections import check_connection
 from app.services.rail_service import RailService
 from app.services.journey_planner import JourneyPlanner, parse_route
@@ -341,6 +342,9 @@ class NaturalLanguageQueryService:
     ) -> AskResponse:
         cleaned = question.strip()
         lang = "hi" if language == "hi" else "en"
+        guidance = policy_answer(cleaned, lang)
+        if guidance:
+            return guidance
         # Match an explicit service day and onward departure so overnight trips
         # are never silently assigned to the wrong day.
         transfer = re.fullmatch(
