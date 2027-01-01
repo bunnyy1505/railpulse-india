@@ -38,6 +38,10 @@ The train, wheels, rails and bridge use procedural 3D geometry. The scenery uses
 
 </details>
 
+## Ask about ticket rules
+
+Try “Can I change my boarding point?” or “How do I cancel an e-ticket?” in Ask AI. English and Hindi questions matching a small set of reviewed topics retrieve a local summary with the official [boarding](https://contents.irctc.co.in/en/boardingPointChange.html) or [refund](https://contents.irctc.co.in/en/RefundCancellationRules.pdf) link. This guide does not retrieve changes automatically. Confirm current rules on IRCTC before acting.
+
 ## Check a connection
 
 After tracking a train, open **Journey tools** below the map. Pick an upcoming halt, enter the onward departure and allow time for changing trains. Enter the final station code to look for later departures. Save up to 12 trips in your current browser. Select a saved trip again and press **Saved** to remove it.
@@ -215,6 +219,18 @@ For optional integrations, copy `.env.example` to `.env` and fill in the relevan
 | Seat availability | `300s` | Isolated ticket cache |
 
 Concurrent cache misses for the same train share a single upstream request via `asyncio.Future` singleflight coalescing.
+
+## Reproduce the concurrency check
+
+Run `python scripts/benchmark_follow.py` with the regular project dependencies. The benchmark creates a fresh in-process FastAPI app for each run, uses a simulated 80 ms provider and checks the train number in every response. No external provider calls are made.
+
+| Concurrent requests | Distinct train keys | Simulated provider calls | Requests sharing a call |
+| ---: | ---: | ---: | ---: |
+| 100 | 1 | 1 | 99 |
+| 100 | 10 | 10 | 90 |
+| 100 | 100 | 100 | 0 |
+
+The script prints local p95 latency. Results measure request coalescing within one process and exclude network latency. Scrape `/metrics` for Prometheus-format request, cache and coalescing counters. The counters reset on process restart.
 
 ## Disclaimer
 
