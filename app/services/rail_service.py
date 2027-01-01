@@ -32,7 +32,9 @@ class RailService:
             stale_ttl_seconds=settings.stale_if_error_ttl_seconds,
         )
         self.predictor = DelayPredictor(model_path=settings.delay_model_path)
-        self.telemetry = TelemetryStore(db_path=settings.telemetry_db_path, enabled=settings.enable_telemetry)
+        self.telemetry = TelemetryStore(
+            settings.telemetry_db_path, settings.enable_telemetry, settings.telemetry_database_url
+        )
         self.demo_provider = DemoRailProvider()
         self.primary_provider: LiveRailProvider = self._build_primary_provider(settings)
         self._inflight: dict[str, asyncio.Future[TrainLiveStatus]] = {}
@@ -234,5 +236,5 @@ class RailService:
         ttl = self._ttl_for_state(status.run_state)
         status.cache_expires_in_seconds = ttl
         self.cache.set(cache_key, status, ttl_seconds=ttl)
-        self.telemetry.record(status)
+        await asyncio.to_thread(self.telemetry.record, status)
         return status
