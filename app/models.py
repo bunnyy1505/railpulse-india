@@ -116,6 +116,7 @@ class TrainLiveStatus(BaseModel):
     warning: str | None = None
     stops: list[StationStop] = Field(default_factory=list)
     map_position: MapPosition | None = None
+    track_source: str | None = None
     map_path: list[RoutePoint] = Field(default_factory=list)
     prediction: DelayPrediction | None = None
 
