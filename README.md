@@ -40,6 +40,12 @@ The train, wheels, rails and bridge use procedural 3D geometry. The scenery uses
 
 ## Check a connection
 
+After tracking a train, open **Journey tools** below the map. Pick an upcoming halt, enter the onward departure and allow time for changing trains. Enter the final station code to look for later departures. Save up to 12 trips in your current browser. Select a saved trip again and press **Saved** to remove it.
+
+**Trip alerts** enables follow mode and reports a change in run state or next halt, delays changing by at least five minutes in one update, and the approach within 10 km of the next station. Alerts appear inside the open page. The browser does not receive background push messages.
+
+**Arrival history** shows the latest 30 service dates with recorded arrivals, one arrival per date. On time means no more than five minutes late. Select a date and play or scrub through its latest 250 recorded observations. The sample depends on what was tracked. Demo activity never fills this report.
+
 Try asking **Connection 12952 on 2030-01-02 at RTM leaving 2030-01-03 00:40 to BRC**. This structured English query uses a 20-minute transfer allowance. The first date identifies the incoming service at its origin. The second date and time are the scheduled departure at the transfer station in IST.
 
 The checker compares a forecast window with the departure minus transfer time. A negative margin means the expected arrival leaves too little time. “Tight” means the range crosses the deadline, and “unlikely” means even the earliest estimate misses it. These are scenario estimates, not measured probabilities. Verify platforms, running status and seats before travelling. Suggestions use timetable days and cover the next 24 hours when available.
