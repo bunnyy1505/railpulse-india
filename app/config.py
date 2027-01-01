@@ -134,7 +134,10 @@ class Settings:
         default_factory=lambda: _parse_int(os.getenv("MIN_REFRESH_COOLDOWN_SECONDS"), 30)
     )
 
-    # Telemetry (SQLite snapshot log for training delay prediction models)
+    # Optional PostgreSQL store. Do not include connection credentials in diagnostics.
+    telemetry_database_url: str = field(
+        default_factory=lambda: os.getenv("TELEMETRY_DATABASE_URL", "").strip(), repr=False
+    )
     enable_telemetry: bool = field(default_factory=lambda: _parse_bool(os.getenv("ENABLE_TELEMETRY"), True))
     telemetry_db_path: Path = field(
         default_factory=lambda: Path(os.getenv("TELEMETRY_DB_PATH", str(BASE_DIR / "data" / "telemetry.db")))
