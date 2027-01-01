@@ -38,6 +38,12 @@ The train, wheels, rails and bridge use procedural 3D geometry. The scenery uses
 
 </details>
 
+## Check a connection
+
+Try asking **Connection 12952 on 2030-01-02 at RTM leaving 2030-01-03 00:40 to BRC**. This structured English query uses a 20-minute transfer allowance. The first date identifies the incoming service at its origin. The second date and time are the scheduled departure at the transfer station in IST.
+
+The checker compares a forecast window with the departure minus transfer time. A negative margin means the expected arrival leaves too little time. “Tight” means the range crosses the deadline, and “unlikely” means even the earliest estimate misses it. These are scenario estimates, not measured probabilities. Verify platforms, running status and seats before travelling. Suggestions use timetable days and cover the next 24 hours when available.
+
 ## Track a train on the map
 
 Open [train 12952 in 3D](https://railpulse-india.onrender.com/?train=12952&view=3d) or choose **3D satellite** on a train dashboard or **Between stations** result. A missing position opens the regular map with available station details.
@@ -119,6 +125,19 @@ The bundled Ridge model uses **synthetic data**. These results measure performan
 
 Reproduce these figures with `python scripts/train_delay_model.py --bootstrap` (seed 42). The output JSON contains the metrics. Validation and the running app use the same rounded Ridge coefficients and scoring function. The displayed uncertainty range is an estimate, with no measured real-world coverage yet.
 
+### Compare forecast models
+
+Run `python scripts/compare_models.py --bootstrap` for the reproducible baseline. For the full offline comparison install `python -m pip install -r requirements-ml.txt` as well, then run `python scripts/compare_models.py --bootstrap --trees`. The tree libraries are optional and stay out of the web container.
+
+| Mean absolute error on the same 240 synthetic examples | Minutes |
+| --- | ---: |
+| Keep current delay | 12.061 |
+| Ridge | 5.297 |
+| LightGBM | 5.663 |
+| XGBoost | 5.863 |
+
+For later service dates from actual observations, replace `--bootstrap` with `--from-store`. Use `--output reports/experiment-01.json` to keep a report including tail error and the share of forecasts within ten minutes. The comparison never deploys a winner. These synthetic results do not establish accuracy on real journeys.
+
 ### Collect real journey history
 
 Fresh status requests save snapshots when telemetry is enabled. Cached responses do not create observations. The default store is SQLite at `data/telemetry.db`. Use a persistent volume or a managed PostgreSQL database for history that survives redeploys.
@@ -163,6 +182,9 @@ For optional integrations, copy `.env.example` to `.env` and fill in the relevan
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| `GET` | `/api/trains/{number}/history` | Last 30 recorded arrivals, or up to 250 observations with `day=YYYY-MM-DD` |
+| `GET` | `/api/trains/{number}/connection` | Origin day, station code, onward departure, walking minutes and optional onward station |
+| `WS` | `/api/trains/{number}/follow` | One service date supplied as `day` |
 | `GET` | `/api/health` | Provider, LLM, delay model version, cache savings & telemetry stats |
 | `GET` | `/api/trains/search?q=...` | Search Indian trains by number, name, or city |
 | `GET` | `/api/stations/search?q=...` | All-India station autocomplete |
