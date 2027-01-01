@@ -10,6 +10,7 @@
   <link rel="preload" href="/static/jakarta.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/styles.css" />
   <link rel="stylesheet" href="/static/flight.css" />
+  <link rel="stylesheet" href="/static/journey.css" />
   <link rel="preload" href="/static/valley.webp" as="image" />
   <script src="/static/express.js" defer></script>
 </head>
@@ -189,6 +190,7 @@
       </div>
     </section>
 
+    <nav id="saved-journeys" aria-label="Saved trips" hidden></nav>
     <section class="quick-row" aria-labelledby="popular-heading" hidden>
       <div class="quick-heading">
         <h2 id="popular-heading">Popular trains</h2>
@@ -454,6 +456,41 @@
             <button id="map-refresh" class="mini-btn-3d" type="button">Refresh</button>
           </div>
         </div>
+      </article>
+
+      <article id="journey-tools" class="surface-3d" aria-labelledby="tools-title">
+        <div class="jt-line">
+          <h3 id="tools-title">Journey tools</h3>
+          <div class="jt-buttons">
+            <button type="button" id="jt-save" aria-pressed="false">☆ Save trip</button>
+            <button type="button" id="jt-alert" aria-pressed="false">Trip alerts</button>
+          </div>
+        </div>
+        <p id="jt-notice" role="status" hidden></p>
+        <div class="jt-switch" role="group" aria-label="Journey tools">
+          <button type="button" id="jt-tab-check" aria-controls="jt-check" aria-pressed="true">Check connection</button>
+          <button type="button" id="jt-tab-history" aria-controls="jt-history" aria-pressed="false">Arrival history</button>
+        </div>
+        <section id="jt-check">
+          <p class="jt-help">Enter your next train’s scheduled departure at the transfer station. All times are in IST.</p>
+          <form id="jt-form">
+            <label>Transfer at<select id="jt-station" required></select></label>
+            <label>Onward departure<input id="jt-depart" type="datetime-local" required /></label>
+            <label>Transfer (min)<input id="jt-walk" type="number" required min="1" max="180" value="20" /></label>
+            <label>Going to (optional)<input id="jt-to" type="text" maxlength="8" pattern="[A-Za-z0-9]{1,8}" placeholder="Station code" autocomplete="off" /></label>
+            <button id="jt-go" type="submit">Check time</button>
+          </form>
+          <div id="jt-result" role="status" hidden></div>
+        </section>
+        <section id="jt-history" hidden>
+          <p id="jt-summary" class="jt-help" role="status"></p>
+          <div id="jt-bars" aria-label="Recorded arrivals"></div>
+          <div id="jt-replay" hidden>
+            <div class="jt-line"><strong id="jt-date"></strong><button type="button" id="jt-play">Play updates</button></div>
+            <input id="jt-slider" type="range" min="0" value="0" aria-label="Recorded observation" />
+            <output id="jt-frame" for="jt-slider"></output>
+          </div>
+        </section>
       </article>
 
       <!-- 3D Coach Composition Strip -->
@@ -730,6 +767,7 @@
   <script src="/static/corridor-map.js" defer></script>
   <script src="/static/voice.js" defer></script>
   <script src="/static/tickets.js" defer></script>
+  <script src="/static/journey.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
