@@ -68,7 +68,7 @@ def create_app() -> FastAPI:
         return FileResponse(STATIC_DIR / "index.html")
 
     @app.get("/api/health", response_model=HealthResponse, tags=["System"])
-    async def health() -> HealthResponse:
+    def health() -> HealthResponse:
         return HealthResponse(
             status="ok",
             version=__version__,
