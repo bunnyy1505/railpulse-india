@@ -675,6 +675,9 @@
   }
 
   function renderCorridorMap(data) {
+    $("route-origin").textContent = data.track_source
+      ? "Track geometry · " + data.track_source + "."
+      : "Lines connect known points.";
     // Prefer real interactive Leaflet map; fall back cleanly to SVG corridor if CDN is unavailable.
     if (window.RailPulseMap && typeof window.RailPulseMap.render === "function") {
       if (window.RailPulseMap.render(data)) return;
@@ -960,20 +963,53 @@
     host.appendChild(svg);
   }
 
+  let subscription = null;
   function scheduleAutoRefresh() {
-    if (state.autoRefreshTimer) {
-      clearInterval(state.autoRefreshTimer);
-      state.autoRefreshTimer = null;
+    clearInterval(state.autoRefreshTimer);
+    state.autoRefreshTimer = null;
+    if (subscription) {
+      const old = subscription;
+      subscription = null;
+      old.close();
     }
-    // Strictly on-demand by default; optional polling runs only every 120s when tab is visible.
     const enabled = window.RailFlight?.following() ?? $("auto-refresh").checked;
-    if (state.finished || !enabled || !state.currentTrain) return;
-    state.autoRefreshTimer = setInterval(() => {
-      if (state.currentTrain && document.visibilityState === "visible") {
-        fetchTrainStatus(state.currentTrain, state.currentDate, true);
-      }
-    }, 120000);
+    if (state.finished || !enabled || !state.currentTrain || document.hidden) return;
+    const train = state.currentTrain, date = state.currentDate;
+    // Older proxies may block socket upgrades. Retain the existing two-minute fallback.
+    const poll = () => {
+      state.autoRefreshTimer = setInterval(() => {
+        if (!document.hidden && train === state.currentTrain && date === state.currentDate) {
+          fetchTrainStatus(train, date, true);
+        }
+      }, 120000);
+    };
+    if (!date || !window.WebSocket) return poll();
+    const url = new URL("/api/trains/" + encodeURIComponent(train) + "/follow", location.href);
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    url.searchParams.set("day", date);
+    try {
+      const socket = new WebSocket(url);
+      subscription = socket;
+      socket.onmessage = event => {
+        if (socket !== subscription || state.statusBusy || state.asking || document.hidden) return;
+        const data = JSON.parse(event.data);
+        if (data.train_number !== train || data.journey_date !== date) {
+          socket.close();
+          return;
+        }
+        renderDashboard(data);
+        if (state.finished) scheduleAutoRefresh();
+      };
+      socket.onclose = () => {
+        if (socket !== subscription) return;
+        subscription = null;
+        if (!state.finished && !document.hidden) poll();
+      };
+    } catch {
+      poll();
+    }
   }
+  document.addEventListener("visibilitychange", scheduleAutoRefresh);
 
   function setActiveSearchTab(mode) {
     document.querySelectorAll(".mode-switch [role=tab]").forEach(tab => {
