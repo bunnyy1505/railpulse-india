@@ -43,18 +43,30 @@ The train, wheels, rails and bridge use procedural 3D geometry. The scenery uses
 Open [train 12952 in 3D](https://railpulse-india.onrender.com/?train=12952&view=3d) or choose **3D satellite** on a train dashboard or **Between stations** result. A missing position opens the regular map with available station details.
 
 - Drag to orbit and tilt. Use **+** and **−** to zoom, **2D** for overhead view, or the compass to reset. **Street map** returns to station times and the full route. Escape closes the viewer.
-- The 3D train is enlarged for visibility. Coaches follow lines between mapped points, which may differ from the tracks. **Estimated motion** uses reported speed for up to two minutes from the update time and stops at the next mapped point or halt. Speed labeled **avg** does not drive live motion. The demo can animate using its simulated average.
+- The 3D train is enlarged for visibility. Coaches follow lines between mapped points, which may differ from the tracks. **Estimated motion** uses reported speed for up to two minutes from the update time and stops at the next mapped point or halt (on a supplied track, follows bends up to the next halt). Speed labeled **avg** does not drive live motion. The demo can animate using its simulated average.
 - **Show pin** returns to the last mapped position. **Preview** plays an illustrative pass when motion is unavailable. The Google Maps link opens the last pin. The viewer checks for updates every two minutes while visible. **Auto 2 min** toggles these checks. Closing the view restores the dashboard setting.
 - The satellite background is a 2024 mosaic. Train updates come from the rail feed. [Sentinel-2 cloudless](https://s2maps.eu) by [EOX IT Services GmbH](https://eox.at) contains modified Copernicus Sentinel data 2024. Imagery is [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), displayed in perspective. This demo uses the [non-commercial service](https://cloudless.eox.at/license-non-commercial). For commercial deployments, obtain a suitable imagery license or change the tile source and attribution.
 
 On the street map, **Center** zooms to the pin. **Full route** shows the journey. Select a station to see its timings and open it in Google Maps.
 
-- **Follow every 2 min** checks the selected train and service date while the tab is visible. It shares one timer with **Auto 2m** and stops at arrival or cancellation. **Refresh** requests an update subject to the server cooldown.
+- **Follow every 2 min** subscribes to the selected train and service date while the tab is visible. The dashboard and satellite viewer share a WebSocket with HTTP polling as a fallback. Following stops at arrival or cancellation. The socket reads the ordinary cache, so provider updates can be less frequent than the two-minute checks. **Refresh** requests an update subject to the server cooldown.
 - Check the source and IST timestamp. A provider location may itself be approximate. Without coordinates for the train, RailPulse uses a station report or estimates progress between mapped points. Lines connect known points and can differ from the actual track. The demo feed simulates travel.
 - **Google Maps** opens a snapshot of the displayed pin. If no position is available, the link searches for a station instead. Keep RailPulse open to follow subsequent updates.
 - The status API includes `map_path` and nullable `map_position`. Its `kind` is `provider`, `station`, `estimate`, `origin` or `destination`. Check `is_demo`, `cached` and `warning` alongside the pin.
 
 The interactive map uses Leaflet with OpenStreetMap tiles. Follow the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) and use a dedicated tile service for high traffic. The [station coordinate extract](app/data/india_stations.csv) is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It comes from [@railroute-ts/india 2026.9.0](https://www.npmjs.com/package/@railroute-ts/india/v/2026.9.0), filtered to India using Natural Earth country boundaries and exported as station code, latitude and longitude. Provider coordinates take priority, followed by the curated list and the extract.
+
+### Optional track geometry
+
+Set `RAIL_TRACK_DIR` to a directory containing licensed, directed train routes. For train 12952 use `12952.geojson` containing one GeoJSON Feature with a LineString in travel order. Each coordinate is a longitude and latitude pair. Include these properties.
+
+| Property | Contents |
+| --- | --- |
+| `from`, `to` | Exact origin and destination station codes |
+| `distance_km` | Array of cumulative timetable kilometres, one per vertex, starting at zero |
+| `attribution` | Source credit to display below the map |
+
+The loader checks direction, mileage, stop alignment and implausible jumps. Missing or incompatible files fall back to known points. A track line changes route interpolation and animation, never a reported location. No licensed track dataset is bundled.
 
 ## Run locally
 
