@@ -514,7 +514,9 @@ class RailRadarProvider(LiveRailProvider):
 
         tracking_mode = str(data.get("trackingMode") or meta.get("source") or "live").strip()
         position = provider_position(loc)
-        if position and (data.get("isLive") is False or "estimat" in tracking_mode.lower()):
+        if data.get("isLive") is False and "estimat" not in tracking_mode.lower():
+            tracking_mode = "estimated:" + tracking_mode
+        if position and "estimat" in tracking_mode.lower():
             position.kind = "estimate"
         updated_dt = _parse_iso_dt(data.get("lastUpdatedAt")) or datetime.now(IST)
 
