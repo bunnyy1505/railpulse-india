@@ -1,0 +1,24 @@
+# Local development only. Keep the database on the private Compose network.
+services:
+  railpulse:
+    environment:
+      TELEMETRY_DATABASE_URL: postgresql://railpulse:${RAIL_DB_PASSWORD:?Set a URL-safe RAIL_DB_PASSWORD}@db:5432/railpulse
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: railpulse
+      POSTGRES_USER: railpulse
+      POSTGRES_PASSWORD: ${RAIL_DB_PASSWORD:?Set RAIL_DB_PASSWORD}
+    volumes:
+      - journey-history:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "railpulse", "-d", "railpulse"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+volumes:
+  journey-history:
