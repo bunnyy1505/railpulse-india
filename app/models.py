@@ -197,6 +197,7 @@ class AskRequest(BaseModel):
 
 
 class AskResponse(BaseModel):
+    policy_url: str | None = None
     journey_options: list[BetweenTrainItem] = Field(default_factory=list)
     service_date: str | None = None
     question: str
