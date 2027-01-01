@@ -532,6 +532,7 @@
     renderCoachStrip(data.coach_position);
     renderTimeline(data);
     renderForecast(data.prediction);
+    window.RailTools?.update(data);
   }
 
   function renderGauges(data) {
