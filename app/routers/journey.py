@@ -34,20 +34,22 @@ def history(request: Request, number: str = Path(pattern=NUMBER), day: date | No
     if not store.enabled:
         return {"enabled": False, "trips": [], "observations": []}
     param = "%s" if store.backend == "postgresql" else "?"
+    # psycopg interprets literal LIKE wildcards as placeholders in bound queries.
+    observed = OBSERVED.replace("%", "%%") if store.backend == "postgresql" else OBSERVED
     try:
         with store.connection() as conn:
             if day:
                 rows = conn.execute(f"""
                     SELECT captured_at_ist, current_station_code, delay_minutes, run_state,
                            progress_pct, distance_covered_km, predicted_final_delay, data_source
-                    FROM status_snapshots WHERE {OBSERVED} AND train_number = {param}
+                    FROM status_snapshots WHERE {observed} AND train_number = {param}
                       AND journey_date = {param} AND run_state IN ('IN_TRANSIT', 'ARRIVED')
                     ORDER BY id DESC LIMIT 250
                 """, (number, day.isoformat())).fetchall()
                 return {"enabled": True, "observations": [dict(r) for r in reversed(rows)]}
             rows = conn.execute(f"""
                 SELECT journey_date, delay_minutes FROM status_snapshots WHERE id IN (
-                    SELECT MAX(id) FROM status_snapshots WHERE {OBSERVED}
+                    SELECT MAX(id) FROM status_snapshots WHERE {observed}
                     AND train_number = {param} AND run_state = 'ARRIVED'
                     GROUP BY journey_date ORDER BY journey_date DESC LIMIT 30
                 ) ORDER BY journey_date DESC
