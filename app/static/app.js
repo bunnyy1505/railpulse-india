@@ -336,6 +336,13 @@
       $("ai-answer-card").classList.remove("hidden");
       $("ai-answer-text").textContent = data.answer;
       $("ai-answer-meta").textContent = `Intent: ${data.intent} · ${data.answer_source}`;
+      if (data.policy_url?.startsWith("https://contents.irctc.co.in/en/")) {
+        const link = el("a", "", "Read the IRCTC rules ↗");
+        link.href = data.policy_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        $("ai-answer-meta").append(" · ", link);
+      }
       renderChatThread();
       renderAiSuggestions(data.journey_options?.length ? data.journey_options : data.suggestions || [], data.service_date);
       renderAiQuickActions(data.live_status || null);
