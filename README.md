@@ -84,7 +84,7 @@ flowchart TD
     API --> R
     R --> F["Live provider or demo"]
     R --> M["Delay forecast"]
-    R --> D["SQLite snapshots"]
+    R --> D["SQLite or PostgreSQL snapshots"]
     D --> T["Offline training"]
     T --> M
 ```
@@ -107,14 +107,32 @@ The bundled Ridge model uses **synthetic data**. These results measure performan
 
 Reproduce these figures with `python scripts/train_delay_model.py --bootstrap` (seed 42). The output JSON contains the metrics. Validation and the running app use the same rounded Ridge coefficients and scoring function. The displayed uncertainty range is an estimate, with no measured real-world coverage yet.
 
+### Collect real journey history
+
+Fresh status requests save snapshots when telemetry is enabled. Cached responses do not create observations. The default store is SQLite at `data/telemetry.db`. Use a persistent volume or a managed PostgreSQL database for history that survives redeploys.
+
+- **Hosted** — set `TELEMETRY_DATABASE_URL` to a private PostgreSQL connection string in your deployment secrets. Use your provider’s TLS settings. The database user needs permission to create tables and indexes. Existing SQLite data stays in place. Switching backends does not copy it.
+- **Local PostgreSQL** — set a random URL-safe `RAIL_DB_PASSWORD` in your local environment. Run `docker compose -f docker-compose.yml -f compose.postgres.yaml up --build`. The named volume persists across container restarts. The database port is private.
+- **Verify** — check `/api/health` for `telemetry.backend`, `observed_snapshots` and any storage error. A database outage leaves train tracking available. Failed observations are not queued.
+
+For a fixed set of trains, run the following command from a scheduler with your configured live provider and database. Replace the example origin date with the service date. Keep that same date across midnight until the train arrives.
+
+```sh
+python scripts/collect_history.py --date 2026-12-29 12952 12951
+```
+
+Each invocation checks each distinct train once. Configure the interval to fit your provider quota and retention permissions. No background poller runs by default. The collector skips cached, simulated, mismatched and estimated results and stops on rate limiting.
+
 ### Evaluate with real trips
 
-1. Configure a live provider and enable telemetry. Keep `data/telemetry.db` on persistent storage. Tracking is on demand, so capture both in-transit and arrived status for the same train and journey date.
-2. Collect at least 30 paired in-transit snapshots across two or more service dates. Run `python scripts/train_delay_model.py --from-db data/telemetry.db --output models/candidate.json`.
-3. Inspect `metrics` in the candidate file. Compare `mae` against `baseline_mae` on later dates. Demo and fallback simulations are excluded. All snapshots from one service date stay together. Each snapshot counts once, so frequently tracked trips carry more weight.
+1. Capture both in-transit and arrival reports. The trainer excludes demo and estimated sources. A later arrival correction updates the label without duplicating training rows.
+2. Collect at least 30 paired in-transit snapshots across two or more service dates. Run `python scripts/train_delay_model.py --from-store --output models/candidate.json` against the configured store. To read a particular SQLite file use `--from-db data/telemetry.db`.
+3. Compare the candidate’s `mae` with `baseline_mae` on later dates. All snapshots from one service date stay together. Each snapshot counts once, so frequently tracked trips carry more weight.
 4. To use the candidate, set `DELAY_MODEL_PATH=models/candidate.json` and restart. In Docker, mount the file inside the container. Check `delay_model_version` at `/api/health`.
 
 By default the app prefers `models/delay_model.json`, then the Docker bootstrap model. If no valid model loads, the app reports `heuristic-v1`. A live rail feed can still use a synthetic forecast model.
+
+Run `python -m pytest -q` and `node --test tests/*.test.cjs` locally. Set `RAIL_TEST_POSTGRES_URL` to a dedicated test database to exercise the PostgreSQL cases in isolated schemas.
 
 ## Environment Variables
 
