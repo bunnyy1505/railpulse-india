@@ -25,6 +25,7 @@ from app.models import (
     TrainLiveStatus,
 )
 from app.providers.base import ProviderError, TrainNotFoundError
+from app.routers.follow import router as follow_router
 from app.routers.tickets import router as tickets_router
 from app.services.nl_query import NaturalLanguageQueryService
 from app.services.rail_service import RailService
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.state.rail_service = rail_service
     app.state.nl_service = nl_service
     app.include_router(tickets_router)
+    app.include_router(follow_router)
 
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
